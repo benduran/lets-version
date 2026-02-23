@@ -1,7 +1,7 @@
+import path from 'node:path';
 import appRootPath from 'app-root-path';
 import fs from 'fs-extra';
-import path from 'path';
-import { PackageJson } from 'type-fest';
+import type { PackageJson } from 'type-fest';
 import yaml from 'yaml';
 
 import { fixCWD } from './cwd.js';
@@ -15,23 +15,30 @@ export async function detectIfMonorepo(cwd = appRootPath.toString()) {
 
   const pm = await getPackageManager(fixedCWD);
   const rootPjsonPath = path.join(fixedCWD, 'package.json');
-  const pjson = JSON.parse(await fs.readFile(rootPjsonPath, 'utf8')) as PackageJson;
+  const pjson = JSON.parse(
+    await fs.readFile(rootPjsonPath, 'utf8'),
+  ) as PackageJson;
 
   // short circuit if the package.json tells us it's a monorepo
-  if (Array.isArray(pjson.workspaces) && pjson.workspaces.length) return true;
+  if (Array.isArray(pjson.workspaces) && pjson.workspaces.length > 0)
+    return true;
   if (pm === 'pnpm') {
     const pnpmWorkspaceFilePath = path.join(fixedCWD, 'pnpm-workspace.yaml');
     try {
-      const workspaceFileContents = await fs.readFile(pnpmWorkspaceFilePath, 'utf-8');
+      const workspaceFileContents = await fs.readFile(
+        pnpmWorkspaceFilePath,
+        'utf-8',
+      );
 
       type PNPMWorkspaces = {
         packages?: string[];
       };
-      const parsedYaml: PNPMWorkspaces = yaml.parse(workspaceFileContents) ?? {};
+      const parsedYaml: PNPMWorkspaces =
+        yaml.parse(workspaceFileContents) ?? {};
 
-      return Boolean(parsedYaml.packages?.length);
+      return parsedYaml.packages?.length > 0;
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    } catch (err) {
+    } catch (_err) {
       /* file doesn't exist or the input is malformed */
       return false;
     }

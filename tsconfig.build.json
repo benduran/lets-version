@@ -1,5 +1,4 @@
 {
-  "extends": "./tsconfig.json",
-
-  "exclude": ["node_modules", "src/__test__"]
+  "exclude": ["node_modules", "src/__test__"],
+  "extends": "./tsconfig.json"
 }

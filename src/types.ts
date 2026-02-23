@@ -61,7 +61,7 @@ export class GitConventionalNote {
   ) {}
 }
 
-export interface GitConventionalOpts {
+export type GitConventionalOpts = {
   sha: string;
   author?: string | null;
   email?: string | null;
@@ -77,7 +77,7 @@ export interface GitConventionalOpts {
   scope?: string | null;
   subject?: string | null;
   type?: ConventionalCommitType | null;
-}
+};
 
 /**
  * Represents a parsed commit with conventional commits enriched data
@@ -190,7 +190,7 @@ export class GitCommitWithConventionalAndPackageInfo extends GitCommitWithConven
   }
 }
 
-export interface PackageInfoOpts {
+export type PackageInfoOpts = {
   filesChanged?: string[];
   isPrivate: boolean;
   name: string;
@@ -199,7 +199,7 @@ export interface PackageInfoOpts {
   pkg: PackageJson;
   root: boolean;
   version: string;
-}
+};
 
 export class PackageInfo {
   isPrivate: boolean;
@@ -211,7 +211,16 @@ export class PackageInfo {
   version: string;
   filesChanged?: string[];
 
-  constructor({ filesChanged, isPrivate, name, packageJSONPath, packagePath, pkg, root, version }: PackageInfoOpts) {
+  constructor({
+    filesChanged,
+    isPrivate,
+    name,
+    packageJSONPath,
+    packagePath,
+    pkg,
+    root,
+    version,
+  }: PackageInfoOpts) {
     this.isPrivate = isPrivate;
     this.name = name;
     this.packageJSONPath = packageJSONPath;
@@ -223,7 +232,12 @@ export class PackageInfo {
   }
 }
 
-export type DepType = 'self' | 'devDependencies' | 'dependencies' | 'optionalDependencies' | 'peerDependencies';
+export type DepType =
+  | 'self'
+  | 'devDependencies'
+  | 'dependencies'
+  | 'optionalDependencies'
+  | 'peerDependencies';
 
 export interface LocalDependencyGraphNodeOpts extends PackageInfoOpts {
   depType: DepType;
@@ -336,7 +350,9 @@ export const getChangelogEntryTypeRenderer = (type: ChangelogEntryType) => {
 /**
  * Represents the string version of a bump type for user display
  */
-export const BumpTypeToString: Record<number, string> = Object.entries(BumpType).reduce(
+export const BumpTypeToString: Record<number, string> = Object.entries(
+  BumpType,
+).reduce(
   (prev, [key, val]) => ({
     ...prev,
     [val]: key,
@@ -382,11 +398,16 @@ export class BumpRecommendation {
   }
 }
 
-export type ChangeLogEntryFormatter = (updates: ChangelogUpdate, allUpdates: ChangelogUpdate[]) => string;
+export type ChangeLogEntryFormatter = (
+  updates: ChangelogUpdate,
+  allUpdates: ChangelogUpdate[],
+) => string;
 
 export type ChangeLogLineFormatter = (line: GitConventional) => string | null;
 
-export type ChangeLogRollupFormatter = (aggregatedUpdate: ChangelogAggregateUpdate) => string | null;
+export type ChangeLogRollupFormatter = (
+  aggregatedUpdate: ChangelogAggregateUpdate,
+) => string | null;
 
 /**
  * Represents a single type of changelog update
@@ -416,7 +437,7 @@ export class ChangelogUpdateEntry {
    */
   toString(): string {
     return `### ${getChangelogEntryTypeRenderer(this.type)}${os.EOL}${os.EOL}${this.lines
-      .map(l => this.formatter(l))
+      .map((l) => this.formatter(l))
       .filter(Boolean)
       .join(os.EOL)}`;
   }
@@ -439,7 +460,10 @@ export class ChangelogUpdate {
    * file that should correspond to this update
    */
   get changelogPath(): string {
-    return path.join(this.bumpRecommendation.packageInfo.packagePath, 'CHANGELOG.md');
+    return path.join(
+      this.bumpRecommendation.packageInfo.packagePath,
+      'CHANGELOG.md',
+    );
   }
 
   /**
@@ -451,7 +475,7 @@ export class ChangelogUpdate {
   toString() {
     const header = `## ${this.bumpRecommendation.to} (${this.formattedDate})`;
     const entries = Object.values(this.entries)
-      .map(e => e.toString())
+      .map((e) => e.toString())
       .join(`${os.EOL}${os.EOL}${os.EOL}${os.EOL}`);
 
     return `${header}${os.EOL}${os.EOL}${entries}${os.EOL}`;

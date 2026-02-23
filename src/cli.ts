@@ -6,9 +6,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import chalk from 'chalk';
-import createCLI, { ArgumentsCamelCase, Argv } from 'yargs';
+import type { PackageJson } from 'type-fest';
+import type { ArgumentsCamelCase, Argv } from 'yargs';
+import createCLI from 'yargs';
 import { hideBin } from 'yargs/helpers';
-
 import { fixCWD } from './cwd.js';
 import {
   applyRecommendedBumpsByPackage,
@@ -22,7 +23,12 @@ import {
   listPackages,
   localDepGraph,
 } from './lets-version.js';
-import { BumpTypeToString, LocalDependencyGraphNode, PackageInfo, ReleaseAsPresets } from './types.js';
+import type {
+  LocalDependencyGraphNode,
+  PackageInfo,
+  ReleaseAsPresets,
+} from './types.js';
+import { BumpTypeToString } from './types.js';
 import { indentStr } from './util.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -34,12 +40,14 @@ const getSharedYargs = (yargs: Argv) =>
   yargs
     .option('cwd', {
       default: process.cwd(),
-      description: "The folder to use as root when running command. Defaults to your session's CWD",
+      description:
+        "The folder to use as root when running command. Defaults to your session's CWD",
       type: 'string',
     })
     .option('json', {
       default: false,
-      description: 'If true, lists results as a JSON blob piped to your terminal',
+      description:
+        'If true, lists results as a JSON blob piped to your terminal',
       type: 'boolean',
     });
 
@@ -52,13 +60,15 @@ const getSharedVersionYargs = (yargs: Argv) =>
   getSharedYargs(yargs)
     .option('package', {
       alias: 'p',
-      description: 'One or more packages to check. You can specify multiple by doing -p <name1> -p <name2> -p <name3>',
-      type: 'array',
+      description:
+        'One or more packages to check. You can specify multiple by doing -p <name1> -p <name2> -p <name3>',
       string: true,
+      type: 'array',
     })
     .option('noFetchAll', {
       default: false,
-      description: 'If true, will not fetch information from remote via "git fetch origin"',
+      description:
+        'If true, will not fetch information from remote via "git fetch origin"',
       type: 'boolean',
     })
     .option('noFetchTags', {
@@ -66,6 +76,12 @@ const getSharedVersionYargs = (yargs: Argv) =>
       description:
         'If true, does not force fetch tags from origin. By default, lets-version will do "git fetch origin --tags --force" to ensure your branch if up-to-date with the tags on origin',
       type: 'boolean',
+    })
+    .option('skipPackage', {
+      default: [],
+      description:
+        'if set, will explicitly ignore / skip these packages from the version bump operation (but will still use them when computing transitive bumps that rely on this package)',
+      type: 'array',
     });
 
 /**
@@ -81,7 +97,11 @@ const getGitYargs = (yargs: Argv) =>
 
 type GetGitYargsType = ArgumentsCamelCase<{ commitDateFormat?: string }>;
 
-type GetSharedVersionYargsType = ArgumentsCamelCase<{ package?: string[]; noFetchAll: boolean; noFetchTags: boolean }>;
+type GetSharedVersionYargsType = ArgumentsCamelCase<{
+  package?: string[];
+  noFetchAll: boolean;
+  noFetchTags: boolean;
+}>;
 
 /**
  * Returns baseline set of arguments that are applicable to all branch-specific commands
@@ -96,12 +116,16 @@ const getSharedBranchYargs = (yargs: Argv) =>
     })
     .option('package', {
       alias: 'p',
-      description: 'One or more packages to check. You can specify multiple by doing -p <name1> -p <name2> -p <name3>',
-      type: 'array',
+      description:
+        'One or more packages to check. You can specify multiple by doing -p <name1> -p <name2> -p <name3>',
       string: true,
+      type: 'array',
     });
 
-type GetSharedBranchYargsType = ArgumentsCamelCase<{ branch: string; package?: string[] }>;
+type GetSharedBranchYargsType = ArgumentsCamelCase<{
+  branch: string;
+  package?: string[];
+}>;
 
 /**
  * Returns a byName argument
@@ -153,12 +177,14 @@ const getSharedBumpArgs = (yargs: Argv) =>
     })
     .option('updatePeer', {
       default: false,
-      description: 'If true, will update any dependent "package.json#peerDependencies" fields',
+      description:
+        'If true, will update any dependent "package.json#peerDependencies" fields',
       type: 'boolean',
     })
     .option('updateOptional', {
       default: false,
-      description: 'If true, will update any dependent "package.json#optionalDependencies" fields',
+      description:
+        'If true, will update any dependent "package.json#optionalDependencies" fields',
       type: 'boolean',
     });
 
@@ -187,35 +213,40 @@ type ApplyBumpsArgsType = ArgumentsCamelCase<{
 /**
  * Prints package changes based on input parameters
  */
-const reportChangedPackages = (changedPackages: PackageInfo[], byName: boolean, cwd: string) => {
-  return changedPackages.forEach(p => {
+const reportChangedPackages = (
+  changedPackages: PackageInfo[],
+  byName: boolean,
+  cwd: string,
+) => {
+  for (const p of changedPackages) {
     let changedStr = '';
     if (byName) changedStr = `${p.name}${os.EOL}`;
     else {
       const relPackagePath = path.relative(fixCWD(cwd), p.packagePath);
       changedStr = `./${relPackagePath}${os.EOL}`;
     }
-    p.filesChanged?.forEach(fp => {
+    for (const fp of p.filesChanged ?? []) {
       changedStr += `  ${fp}${os.EOL}`;
-    });
+    }
 
     console.info(changedStr);
-  });
+  }
 };
 
 async function setupCLI() {
-  /** @type {PackageJson} */
-  const pjson = JSON.parse(await fs.readFile(path.join(__dirname, '../package.json'), 'utf-8'));
+  const pjson = JSON.parse(
+    await fs.readFile(path.join(__dirname, '../package.json'), 'utf-8'),
+  ) as PackageJson;
 
   let currentCommand = '';
 
   const yargs = createCLI(hideBin(process.argv))
     .scriptName('lets-version')
     .version(pjson.version || '')
-    .middleware(argv => {
+    .middleware((argv) => {
       currentCommand = String(argv._[0] || '');
     })
-    .fail((msg, err) => {
+    .fail((_, err) => {
       /**
        * We won't let yargs print the help message when failure occurs,
        * but we still want to surface the actual error, so we'll do so,
@@ -229,22 +260,22 @@ async function setupCLI() {
     .command(
       'ls',
       'Lists all detected packages for this repository',
-      y => getSharedYargs(y),
-      async args => {
+      (y) => getSharedYargs(y),
+      async (args) => {
         const packages = await listPackages(args);
 
         if (args.json) return console.info(JSON.stringify(packages, null, 2));
 
         if (!packages.length) return console.warn('No packages were detected');
 
-        return console.info(packages.map(p => p.packagePath).join(os.EOL));
+        return console.info(packages.map((p) => p.packagePath).join(os.EOL));
       },
     )
     .command(
       'local-dep-graph',
       'Builds a local repository-only dependency graph. If you are in a monorepo, this is useful to visualize how the dependencies in said monorepo relate to each other.',
-      y => getSharedYargs(y),
-      async args => {
+      (y) => getSharedYargs(y),
+      async (args) => {
         const nodes = await localDepGraph(args.cwd);
 
         if (args.json) return console.info(JSON.stringify(nodes, null, 2));
@@ -269,8 +300,8 @@ async function setupCLI() {
     .command(
       'last-version-tag',
       'Gets the last tag used when version bumping for a specific package. If no package is specified, all found tags for each package detected are returned',
-      y => getSharedVersionYargs(y),
-      async args => {
+      (y) => getSharedVersionYargs(y),
+      async (args) => {
         const allResults = await getLastVersionTagsByPackageName({
           cwd: args.cwd,
           names: args.package as string[],
@@ -279,10 +310,16 @@ async function setupCLI() {
 
         if (args.json) return console.info(JSON.stringify(allResults, null, 2));
 
-        if (!allResults.length) return console.warn('No existing publish tags were found for your arguments');
+        if (!allResults.length)
+          return console.warn(
+            'No existing publish tags were found for your arguments',
+          );
         return console.info(
           allResults
-            .map(r => `${r.packageName}:${os.EOL}  tag: ${r.tag}${os.EOL}  sha: ${r.sha}`)
+            .map(
+              (r) =>
+                `${r.packageName}:${os.EOL}  tag: ${r.tag}${os.EOL}  sha: ${r.sha}`,
+            )
             .join(`${os.EOL}${os.EOL}`),
         );
       },
@@ -290,15 +327,16 @@ async function setupCLI() {
     .command(
       'changed-files-since-bump',
       'Gets a list of all files that have changed since the last publish for a specific package or set of packages. If no results are returned, it likely means that there was not a previous version tag detected in git.',
-      y => getSharedVersionYargs(y),
-      async args => {
+      (y) => getSharedVersionYargs(y),
+      async (args) => {
         const changedFiles = await getChangedFilesSinceBump({
           cwd: args.cwd,
           names: args.package as string[],
           noFetchTags: args.noFetchTags,
         });
 
-        if (args.json) return console.info(JSON.stringify(changedFiles, null, 2));
+        if (args.json)
+          return console.info(JSON.stringify(changedFiles, null, 2));
 
         if (!changedFiles.length) {
           return console.warn(
@@ -312,15 +350,20 @@ async function setupCLI() {
       'changed-packages-since-bump',
       'Gets a list of all packages that have changed since the last publish for a specific package or set of packages. If no results are returned, it likely means that there was not a previous version tag detected in git.',
       // @ts-expect-error - yargs typings mismatch with what actually happens at runtime
-      y => addByNameYargs(getSharedVersionYargs(y)),
-      async (args: AddByNameYargsType & GetSharedVersionYargsType & GetSharedYargsType) => {
+      (y) => addByNameYargs(getSharedVersionYargs(y)),
+      async (
+        args: AddByNameYargsType &
+          GetSharedVersionYargsType &
+          GetSharedYargsType,
+      ) => {
         const changedPackages = await getChangedPackagesSinceBump({
           cwd: args.cwd,
           names: args.package,
           noFetchTags: args.noFetchTags,
         });
 
-        if (args.json) return console.info(JSON.stringify(changedPackages, null, 2));
+        if (args.json)
+          return console.info(JSON.stringify(changedPackages, null, 2));
 
         if (!changedPackages.length) {
           return console.warn(
@@ -334,8 +377,10 @@ async function setupCLI() {
       'get-conventional-since-bump',
       'Parsed git commits for a specific package or packages, using the official Conventional Commits parser',
       // @ts-expect-error - yargs typings mismatch with what actually happens at runtime
-      y => getSharedVersionYargs(getGitYargs(y)),
-      async (args: GetGitYargsType & GetSharedBranchYargsType & GetSharedYargsType) => {
+      (y) => getSharedVersionYargs(getGitYargs(y)),
+      async (
+        args: GetGitYargsType & GetSharedBranchYargsType & GetSharedYargsType,
+      ) => {
         const commits = await getConventionalCommitsByPackage({
           commitDateFormat: args.commitDateFormat,
           cwd: args.cwd,
@@ -351,7 +396,7 @@ async function setupCLI() {
         return console.info(
           commits
             .map(
-              c =>
+              (c) =>
                 `package: ${c.packageInfo.name}${os.EOL}  message: ${c.message}  commit: ${c.sha}${os.EOL}  author: ${c.author}${os.EOL}  email: ${c.email}${os.EOL}  date: ${c.date}${os.EOL}`,
             )
             .join(`${os.EOL}${os.EOL}`),
@@ -362,8 +407,13 @@ async function setupCLI() {
       'get-bumps',
       'Gets a series of recommended version bumps for a specific package or set of packages. NOTE: It is possible for your bump recommendation to not change. If this is the case, this means that your particular package has never had a version bump by the lets-version library.',
       // @ts-expect-error - yargs typings mismatch with what actually happens at runtime
-      y => getSharedYargs(getSharedBumpArgs(getGitYargs(y))),
-      async (args: GetSharedYargsType & GetSharedBumpArgsType & GetSharedVersionYargsType & GetGitYargsType) => {
+      (y) => getSharedYargs(getSharedBumpArgs(getGitYargs(y))),
+      async (
+        args: GetSharedYargsType &
+          GetSharedBumpArgsType &
+          GetSharedVersionYargsType &
+          GetGitYargsType,
+      ) => {
         const { bumps } = await getRecommendedBumpsByPackage({
           commitDateFormat: args.commitDateFormat,
           cwd: args.cwd,
@@ -389,7 +439,7 @@ async function setupCLI() {
         return console.info(
           bumps
             .map(
-              b =>
+              (b) =>
                 `package: ${b.packageInfo.name}${os.EOL}  bump: ${
                   b.from ? `${b.from} -> ${b.to}` : `First time -> ${b.to}`
                 }${os.EOL}  type: ${BumpTypeToString[b.type]}${os.EOL}  valid: ${b.isValid}`,
@@ -402,7 +452,7 @@ async function setupCLI() {
       'apply-bumps',
       'Gets a series of recommended version bumps for a specific package or set of packages, applies the version bumps, and updates all repository dependents to match the version that has been updated.',
       // @ts-expect-error - yargs typings mismatch with what actually happens at runtime
-      y =>
+      (y) =>
         getSharedBumpArgs(getGitYargs(y))
           .option('saveExact', {
             default: false,
@@ -430,7 +480,8 @@ async function setupCLI() {
           })
           .option('noChangelog', {
             default: false,
-            description: 'If true, will not write CHANGELOG.md updates for each package that has changed',
+            description:
+              'If true, will not write CHANGELOG.md updates for each package that has changed',
             type: 'boolean',
           })
           .option('noCommit', {
@@ -452,7 +503,8 @@ async function setupCLI() {
           .option('yes', {
             alias: 'y',
             default: false,
-            description: 'If true, skips any confirmation prompts. Useful if you need to automate this process in CI',
+            description:
+              'If true, skips any confirmation prompts. Useful if you need to automate this process in CI',
             type: 'boolean',
           }),
       async (
@@ -479,8 +531,8 @@ async function setupCLI() {
           preid: args.preid,
           releaseAs: args.releaseAs as ReleaseAsPresets,
           rollupChangelog: args.rollupChangelog,
-          uniqify: args.uniqify,
           saveExact: args.saveExact,
+          uniqify: args.uniqify,
           updateOptional: args.updateOptional,
           updatePeer: args.updatePeer,
           yes: args.yes,
@@ -490,15 +542,16 @@ async function setupCLI() {
     .command(
       'changed-files-since-branch',
       'Gets a list of all files that have changed in the current branch.',
-      y => getSharedBranchYargs(y),
-      async args => {
+      (y) => getSharedBranchYargs(y),
+      async (args) => {
         const changedFiles = await getChangedFilesSinceBranch({
+          branch: args.branch,
           cwd: args.cwd,
           names: args.package,
-          branch: args.branch,
         });
 
-        if (args.json) return console.info(JSON.stringify(changedFiles, null, 2));
+        if (args.json)
+          return console.info(JSON.stringify(changedFiles, null, 2));
 
         if (!changedFiles.length) {
           return console.warn(
@@ -512,15 +565,20 @@ async function setupCLI() {
       'changed-packages-since-branch',
       'Gets a list of all packages that have changed in the current branch.',
       // @ts-expect-error - yargs typings mismatch with what actually happens at runtime
-      y => addByNameYargs(getSharedBranchYargs(y)),
-      async (args: GetSharedYargsType & AddByNameYargsType & GetSharedBranchYargsType) => {
+      (y) => addByNameYargs(getSharedBranchYargs(y)),
+      async (
+        args: GetSharedYargsType &
+          AddByNameYargsType &
+          GetSharedBranchYargsType,
+      ) => {
         const changedPackages = await getChangedPackagesSinceBranch({
+          branch: args.branch,
           cwd: args.cwd,
           names: args.package,
-          branch: args.branch,
         });
 
-        if (args.json) return console.info(JSON.stringify(changedPackages, null, 2));
+        if (args.json)
+          return console.info(JSON.stringify(changedPackages, null, 2));
 
         if (!changedPackages.length) {
           return console.warn(
@@ -533,7 +591,9 @@ async function setupCLI() {
     .help();
   const { _ } = await yargs.argv;
 
-  if (!_.length) return yargs.showHelp();
+  if (!_.length) {
+    yargs.showHelp();
+  }
 }
 
 setupCLI();

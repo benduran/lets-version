@@ -23,32 +23,56 @@ const readAllPJSONs = async (): Promise<PackageJson[]> => {
   const allPjsons = (
     await Promise.all(
       (
-        await glob(path.join(__dirname, './dummyProjects', 'multiNPM', '**', 'package.json'), {
-          absolute: true,
-          onlyFiles: true,
-        })
+        await glob(
+          path.join(
+            __dirname,
+            './dummyProjects',
+            'multiNPM',
+            '**',
+            'package.json',
+          ),
+          {
+            absolute: true,
+            onlyFiles: true,
+          },
+        )
       )
-        .filter(fp => !fp.includes('node_modules'))
-        .map(async fp => {
+        .filter((fp) => !fp.includes('node_modules'))
+        .map(async (fp) => {
           /** @type {import('type-fest').PackageJson} */
           const parsed = JSON.parse(await fs.readFile(fp, 'utf-8'));
           return parsed;
         }),
     )
   )
-    .filter(p => p?.name !== 'multi-package')
+    .filter((p) => p?.name !== 'multi-package')
     .sort((a, b) => a.name?.localeCompare(b.name ?? '') || 0);
 
   return allPjsons;
 };
 
 describe('lets-version.js tests', () => {
-  const singleNPMProjectPath = path.join(__dirname, './dummyProjects/singleNPM');
+  const singleNPMProjectPath = path.join(
+    __dirname,
+    './dummyProjects/singleNPM',
+  );
   const multiNPMProjectPath = path.join(__dirname, './dummyProjects/multiNPM');
-  const singleYarnProjectPath = path.resolve(__dirname, './dummyProjects/singleYarn');
-  const multiYarnProjectPath = path.resolve(__dirname, './dummyProjects/multiYarn');
-  const singlePNPMProjectPath = path.resolve(__dirname, './dummyProjects/singlePNPM');
-  const multiPNPMProjectPath = path.resolve(__dirname, './dummyProjects/multiPNPM');
+  const singleYarnProjectPath = path.resolve(
+    __dirname,
+    './dummyProjects/singleYarn',
+  );
+  const multiYarnProjectPath = path.resolve(
+    __dirname,
+    './dummyProjects/multiYarn',
+  );
+  const singlePNPMProjectPath = path.resolve(
+    __dirname,
+    './dummyProjects/singlePNPM',
+  );
+  const multiPNPMProjectPath = path.resolve(
+    __dirname,
+    './dummyProjects/multiPNPM',
+  );
 
   it('Should list the only package in a single-package NPM repository', async () => {
     const pjson = await readPJSON(singleNPMProjectPath);

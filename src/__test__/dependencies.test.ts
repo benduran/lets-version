@@ -8,32 +8,47 @@ import { getBumpRecommendationForPackageInfo } from '../dependencies.js';
 import { getPackages } from '../getPackages.js';
 import { gitCurrentSHA } from '../git.js';
 import { getSynchronizedBumpsByPackage } from '../lets-version.js';
-import { BumpRecommendation, BumpType, PackageInfo, PublishTagInfo, ReleaseAsPresets } from '../types.js';
+import type {
+  BumpRecommendation,
+  PackageInfo,
+  PublishTagInfo,
+} from '../types.js';
+import { BumpType, ReleaseAsPresets } from '../types.js';
 import { isPackageJSONDependencyKeySupported } from '../util.js';
 
 describe('dependencies.js tests', () => {
   /** @type {PackageJson}  */
   const pjson = {
-    ...JSON.parse(fs.readFileSync(path.join(__dirname, '../../package.json'), 'utf-8')),
-    peerDependencies: {
-      chalk: '^5',
-    },
+    ...JSON.parse(
+      fs.readFileSync(path.join(__dirname, '../../package.json'), 'utf-8'),
+    ),
     optionalDependencies: {
       react: '^18',
+    },
+    peerDependencies: {
+      chalk: '^5',
     },
   };
 
   it('Should only return a sampling of package.json keys that are supported', () => {
-    const baseCase = Object.keys(pjson).filter(k => isPackageJSONDependencyKeySupported(k, false, false));
+    const baseCase = Object.keys(pjson).filter((k) =>
+      isPackageJSONDependencyKeySupported(k, false, false),
+    );
     expect(baseCase.length).toBe(2);
 
-    const peerCase = Object.keys(pjson).filter(k => isPackageJSONDependencyKeySupported(k, true, false));
+    const peerCase = Object.keys(pjson).filter((k) =>
+      isPackageJSONDependencyKeySupported(k, true, false),
+    );
     expect(peerCase.length).toBe(3);
 
-    const optionalCase = Object.keys(pjson).filter(k => isPackageJSONDependencyKeySupported(k, false, true));
+    const optionalCase = Object.keys(pjson).filter((k) =>
+      isPackageJSONDependencyKeySupported(k, false, true),
+    );
     expect(optionalCase.length).toBe(3);
 
-    const allCase = Object.keys(pjson).filter(k => isPackageJSONDependencyKeySupported(k, true, true));
+    const allCase = Object.keys(pjson).filter((k) =>
+      isPackageJSONDependencyKeySupported(k, true, true),
+    );
     expect(allCase.length).toBe(4);
   });
 
@@ -45,7 +60,13 @@ describe('dependencies.js tests', () => {
     const pinfo = packageInfo as PackageInfo;
 
     // When there is no "from," the bump gets released "as-is," regardless of the bump type
-    const bump1 = await getBumpRecommendationForPackageInfo(pinfo, null, BumpType.PATCH, undefined, undefined);
+    const bump1 = await getBumpRecommendationForPackageInfo(
+      pinfo,
+      null,
+      BumpType.PATCH,
+      undefined,
+      undefined,
+    );
     expect(bump1.from).toBe(null);
     expect(bump1.isValid).toBeTruthy();
     expect(bump1.packageInfo).toBe(pinfo);
@@ -79,7 +100,9 @@ describe('dependencies.js tests', () => {
     expect(bump3.from).toBe(pinfo.version);
     expect(bump3.isValid).toBeTruthy();
     expect(bump3.packageInfo).toBe(pinfo);
-    expect(bump3.to).toBe(semver.inc(pinfo.version, 'prerelease', undefined, 'beta'));
+    expect(bump3.to).toBe(
+      semver.inc(pinfo.version, 'prerelease', undefined, 'beta'),
+    );
     expect(bump3.type).toBe(BumpType.PRERELEASE);
 
     // if a "releaseAs" is provided, we should wholesale ignore the BumpType and it should default to the type of "releaseAs"
@@ -94,7 +117,9 @@ describe('dependencies.js tests', () => {
     expect(bump4.from).toBe(pinfo.version);
     expect(bump4.isValid).toBeTruthy();
     expect(bump4.packageInfo).toBe(pinfo);
-    expect(bump4.to).toBe(semver.inc(pinfo.version, 'prerelease', undefined, 'beta'));
+    expect(bump4.to).toBe(
+      semver.inc(pinfo.version, 'prerelease', undefined, 'beta'),
+    );
     expect(bump4.type).toBe(BumpType.PRERELEASE);
 
     // releaseAs can also be "MAJOR" or "MINOR," etc
@@ -154,7 +179,9 @@ describe('dependencies.js tests', () => {
     expect(bump8.from).toBe(pjson.version);
     expect(bump8.isValid).toBeTruthy();
     expect(bump8.packageInfo).toBe(pinfo);
-    expect(bump8.to).toBe(semver.inc(pjson.version ?? '', 'prerelease', undefined, 'bloop'));
+    expect(bump8.to).toBe(
+      semver.inc(pjson.version ?? '', 'prerelease', undefined, 'bloop'),
+    );
     expect(bump8.type).toBe(BumpType.PRERELEASE);
 
     // Package may have already been published, so the "from" should not be null
@@ -170,7 +197,14 @@ describe('dependencies.js tests', () => {
     expect(bump9.from).toBe(pjsonWithDifferentVersion.version);
     expect(bump9.isValid).toBeTruthy();
     expect(bump9.packageInfo).toBe(pjsonWithDifferentVersion);
-    expect(bump9.to).toBe(semver.inc(pjsonWithDifferentVersion.version ?? '', 'prerelease', undefined, 'beta'));
+    expect(bump9.to).toBe(
+      semver.inc(
+        pjsonWithDifferentVersion.version ?? '',
+        'prerelease',
+        undefined,
+        'beta',
+      ),
+    );
     expect(bump9.type).toBe(BumpType.PRERELEASE);
 
     const sha = await gitCurrentSHA();
@@ -201,15 +235,21 @@ describe('dependencies.js tests', () => {
     const bumpTypeByPackageName: Map<string, BumpType> = new Map();
     bumpTypeByPackageName.set('d', BumpType.PATCH);
     const tagsForPackagesMap: Map<string, PublishTagInfo> = new Map();
-    const { bumps, packages: updatedPackages } = await getSynchronizedBumpsByPackage(
-      { cwd },
-      bumpTypeByPackageName,
-      packages,
-      tagsForPackagesMap,
-    );
+    const { bumps, packages: updatedPackages } =
+      await getSynchronizedBumpsByPackage(
+        { cwd },
+        bumpTypeByPackageName,
+        packages,
+        tagsForPackagesMap,
+      );
     expect(bumps).toBeDefined();
     {
-      const [d, a, c, b] = bumps as [BumpRecommendation, BumpRecommendation, BumpRecommendation, BumpRecommendation];
+      const [d, a, c, b] = bumps as [
+        BumpRecommendation,
+        BumpRecommendation,
+        BumpRecommendation,
+        BumpRecommendation,
+      ];
 
       expect(d).toBeDefined();
       expect(d.packageInfo.name).toBe('d');
@@ -238,7 +278,12 @@ describe('dependencies.js tests', () => {
 
     expect(updatedPackages).toBeDefined();
     {
-      const [d, a, c, b] = updatedPackages as [PackageInfo, PackageInfo, PackageInfo, PackageInfo];
+      const [d, a, c, b] = updatedPackages as [
+        PackageInfo,
+        PackageInfo,
+        PackageInfo,
+        PackageInfo,
+      ];
       expect(d.pkg.name).toBe('d');
       expect(d.pkg.dependencies).toEqual({});
 
@@ -264,15 +309,16 @@ describe('dependencies.js tests', () => {
     const bumpTypeByPackageName: Map<string, BumpType> = new Map();
     bumpTypeByPackageName.set(updatedDepName, BumpType.PRERELEASE);
     const tagsForPackagesMap: Map<string, PublishTagInfo> = new Map();
-    const { bumps, packages: updatedPackages } = await getSynchronizedBumpsByPackage(
-      { cwd, releaseAs: ReleaseAsPresets.BETA },
-      bumpTypeByPackageName,
-      packages,
-      tagsForPackagesMap,
-    );
+    const { bumps, packages: updatedPackages } =
+      await getSynchronizedBumpsByPackage(
+        { cwd, releaseAs: ReleaseAsPresets.BETA },
+        bumpTypeByPackageName,
+        packages,
+        tagsForPackagesMap,
+      );
     expect(bumps).toBeDefined();
 
-    const dBump = bumps.find(b => b.packageInfo.name === updatedDepName);
+    const dBump = bumps.find((b) => b.packageInfo.name === updatedDepName);
     expect(dBump).toBeDefined();
     expect(dBump).not.toBeNull();
 
@@ -299,15 +345,16 @@ describe('dependencies.js tests', () => {
     const bumpTypeByPackageName: Map<string, BumpType> = new Map();
     bumpTypeByPackageName.set(updatedDepName, BumpType.MINOR);
     const tagsForPackagesMap: Map<string, PublishTagInfo> = new Map();
-    const { bumps, packages: updatedPackages } = await getSynchronizedBumpsByPackage(
-      { cwd, saveExact: true },
-      bumpTypeByPackageName,
-      packages,
-      tagsForPackagesMap,
-    );
+    const { bumps, packages: updatedPackages } =
+      await getSynchronizedBumpsByPackage(
+        { cwd, saveExact: true },
+        bumpTypeByPackageName,
+        packages,
+        tagsForPackagesMap,
+      );
     expect(bumps).toBeDefined();
 
-    const dBump = bumps.find(b => b.packageInfo.name === updatedDepName);
+    const dBump = bumps.find((b) => b.packageInfo.name === updatedDepName);
     expect(dBump).toBeDefined();
     expect(dBump).not.toBeNull();
 
@@ -317,13 +364,7 @@ describe('dependencies.js tests', () => {
       const d = updatedPkg.pkg.dependencies?.d;
 
       if (!d) continue;
-
-      try {
-        expect(/^\d/.test(d)).toBeTruthy();
-      } catch (error) {
-        console.error('received an invalid semver range in test of', d);
-        throw error;
-      }
+      expect(/^\d/.test(d)).toBeTruthy();
       expect(d).toBe(dBump?.to);
     }
   });
@@ -340,15 +381,16 @@ describe('dependencies.js tests', () => {
     const bumpTypeByPackageName: Map<string, BumpType> = new Map();
     bumpTypeByPackageName.set(updatedDepName, BumpType.MINOR);
     const tagsForPackagesMap: Map<string, PublishTagInfo> = new Map();
-    const { bumps, packages: updatedPackages } = await getSynchronizedBumpsByPackage(
-      { cwd, preid },
-      bumpTypeByPackageName,
-      packages,
-      tagsForPackagesMap,
-    );
+    const { bumps, packages: updatedPackages } =
+      await getSynchronizedBumpsByPackage(
+        { cwd, preid },
+        bumpTypeByPackageName,
+        packages,
+        tagsForPackagesMap,
+      );
     expect(bumps).toBeDefined();
 
-    const dBump = bumps.find(b => b.packageInfo.name === updatedDepName);
+    const dBump = bumps.find((b) => b.packageInfo.name === updatedDepName);
     expect(dBump).toBeDefined();
     expect(dBump).not.toBeNull();
 
@@ -358,14 +400,8 @@ describe('dependencies.js tests', () => {
       const d = updatedPkg.pkg.dependencies?.d;
 
       if (!d) continue;
-
-      try {
-        expect(/^\d/.test(d)).toBeTruthy();
-        expect(d).toContain(preid);
-      } catch (error) {
-        console.error('received an invalid semver range in test of', d);
-        throw error;
-      }
+      expect(/^\d/.test(d)).toBeTruthy();
+      expect(d).toContain(preid);
       expect(d).toBe(dBump?.to);
     }
   });
