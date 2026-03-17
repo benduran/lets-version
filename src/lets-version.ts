@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-unused-vars */
 import appRootPath from 'app-root-path';
 import { execSync } from 'child_process';
 import fs from 'fs-extra';
@@ -18,6 +17,7 @@ import {
 } from './dependencies.js';
 import { getPackageManager } from './getPackageManager.js';
 import {
+  filterOutPackagesByNames,
   filterPackagesByNames,
   getAllPackagesChangedBasedOnFilesModified,
   getPackages,
@@ -326,6 +326,7 @@ export interface GetRecommendedBumpsByPackageOpts
   updatePeer?: boolean;
   updateOptional?: boolean;
   cwd?: string;
+  skip?: string[];
 }
 
 /**
@@ -448,6 +449,30 @@ export async function getRecommendedBumpsByPackage(
     allPackages,
     tagsForPackagesMap,
   );
+
+  // Filter out skipped packages from the results, but they were still used in the dependency graph calculations
+  const skip = opts?.skip;
+  if (skip && skip.length > 0) {
+    const filteredBumps = filterOutPackagesByNames(
+      synchronizedBumps.bumps.map((b) => b.packageInfo),
+      skip,
+    );
+    const filteredBumpsNames = new Set(filteredBumps.map((p) => p.name));
+
+    return {
+      bumps: synchronizedBumps.bumps.filter((b) =>
+        filteredBumpsNames.has(b.packageInfo.name),
+      ),
+      bumpsByPackageName: new Map(
+        Array.from(synchronizedBumps.bumpsByPackageName.entries()).filter(
+          ([name]) => filteredBumpsNames.has(name),
+        ),
+      ),
+      conventional,
+      packages: filteredBumps,
+    };
+  }
+
   return { ...synchronizedBumps, conventional };
 }
 
@@ -577,6 +602,7 @@ export interface ApplyRecommendedBumpsByPackageOpts {
   cwd?: string;
   allowUncommitted?: boolean;
   customConfig?: LetsVersionConfig;
+  skip?: string[];
 }
 
 /**
@@ -606,6 +632,7 @@ export async function applyRecommendedBumpsByPackage(
     preid = '',
     releaseAs = ReleaseAsPresets.AUTO,
     rollupChangelog = false,
+    skip,
     uniqify = false,
     saveExact = false,
     updateOptional = false,
@@ -650,6 +677,7 @@ export async function applyRecommendedBumpsByPackage(
     preid,
     releaseAs,
     saveExact,
+    skip,
     uniqify,
     updateOptional,
     updatePeer,

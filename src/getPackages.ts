@@ -132,6 +132,24 @@ export async function getAllPackagesChangedBasedOnFilesModified(
 }
 
 /**
+ * Given a set of found packages and an array of names to exclude,
+ * filters out packages that match any of the excluded names.
+ *
+ * If no names are provided, all packages are returned
+ */
+export function filterOutPackagesByNames(
+  packages: PackageInfo[],
+  namesToExclude: string[] | undefined,
+): PackageInfo[] {
+  if (!namesToExclude || namesToExclude.length === 0) {
+    return packages;
+  }
+
+  const excludeSet = new Set(namesToExclude);
+  return packages.filter((p) => !excludeSet.has(p.name));
+}
+
+/**
  * Given a set of found packages and an array of possible names,
  * filters the packages to only those that have exact name matches.
  *

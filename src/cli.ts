@@ -101,6 +101,7 @@ type GetSharedVersionYargsType = ArgumentsCamelCase<{
   package?: string[];
   noFetchAll: boolean;
   noFetchTags: boolean;
+  skipPackage?: string[];
 }>;
 
 /**
@@ -358,7 +359,7 @@ async function setupCLI() {
       ) => {
         const changedPackages = await getChangedPackagesSinceBump({
           cwd: args.cwd,
-          names: args.package,
+          names: args.package ?? [],
           noFetchTags: args.noFetchTags,
         });
 
@@ -384,7 +385,7 @@ async function setupCLI() {
         const commits = await getConventionalCommitsByPackage({
           commitDateFormat: args.commitDateFormat,
           cwd: args.cwd,
-          names: args.package as string[],
+          names: args.package,
         });
 
         if (args.json) return console.info(JSON.stringify(commits, null, 2));
@@ -423,6 +424,7 @@ async function setupCLI() {
           noFetchTags: args.noFetchTags,
           preid: args.preid,
           releaseAs: args.releaseAs as ReleaseAsPresets,
+          skip: args.skipPackage as string[],
           uniqify: args.uniqify,
           updateOptional: args.updateOptional,
           updatePeer: args.updatePeer,
@@ -532,6 +534,7 @@ async function setupCLI() {
           releaseAs: args.releaseAs as ReleaseAsPresets,
           rollupChangelog: args.rollupChangelog,
           saveExact: args.saveExact,
+          skip: args.skipPackage,
           uniqify: args.uniqify,
           updateOptional: args.updateOptional,
           updatePeer: args.updatePeer,

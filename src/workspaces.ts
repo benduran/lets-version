@@ -36,11 +36,12 @@ export async function detectIfMonorepo(cwd = appRootPath.toString()) {
       const parsedYaml: PNPMWorkspaces =
         yaml.parse(workspaceFileContents) ?? {};
 
-      return parsedYaml.packages?.length > 0;
-      // eslint-disable-next-line @typescript-eslint/no-unused-vars
+      return (parsedYaml.packages?.length ?? 0) > 0;
     } catch (_err) {
       /* file doesn't exist or the input is malformed */
       return false;
     }
   }
+
+  return false;
 }

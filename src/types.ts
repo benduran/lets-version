@@ -40,11 +40,11 @@ export class GitCommitWithPackageInfo extends GitCommit {
    * @param packageInfo - Parsed packageInfo
    */
   constructor(
-    public author: string,
-    public date: string,
-    public email: string,
-    public message: string,
-    public sha: string,
+    public override author: string,
+    public override date: string,
+    public override email: string,
+    public override message: string,
+    public override sha: string,
     public packageInfo: PackageInfo,
   ) {
     super(author, date, email, message, sha);
@@ -63,20 +63,20 @@ export class GitConventionalNote {
 
 export type GitConventionalOpts = {
   sha: string;
-  author?: string | null;
-  email?: string | null;
-  body: string | null;
+  author?: string | null | undefined;
+  email?: string | null | undefined;
+  body: string | null | undefined;
   breaking: boolean;
-  footer: string | null;
-  header: string | null;
-  mentions: string[] | null;
-  merge: string | null;
+  footer: string | null | undefined;
+  header: string | null | undefined;
+  mentions: string[] | null | undefined;
+  merge: string | null | undefined;
   notes: GitConventionalNote[];
-  references?: string[];
-  revert?: object | null;
-  scope?: string | null;
-  subject?: string | null;
-  type?: ConventionalCommitType | null;
+  references?: string[] | undefined;
+  revert?: object | null | undefined;
+  scope?: string | null | undefined;
+  subject?: string | null | undefined;
+  type?: ConventionalCommitType | null | undefined;
 };
 
 /**
@@ -84,20 +84,20 @@ export type GitConventionalOpts = {
  */
 export class GitConventional {
   sha: string;
-  author?: string | null;
-  email?: string | null;
-  body: string | null;
+  author?: string | null | undefined;
+  email?: string | null | undefined;
+  body: string | null | undefined;
   breaking: boolean;
-  footer: string | null;
-  header: string | null;
-  mentions: string[] | null;
-  merge: string | null;
+  footer: string | null | undefined;
+  header: string | null | undefined;
+  mentions: string[] | null | undefined;
+  merge: string | null | undefined;
   notes: GitConventionalNote[];
-  references?: object | null;
-  revert?: object | null;
-  scope?: string | null;
-  subject?: string | null;
-  type?: ConventionalCommitType | null;
+  references?: object | null | undefined;
+  revert?: object | null | undefined;
+  scope?: string | null | undefined;
+  subject?: string | null | undefined;
+  type?: ConventionalCommitType | null | undefined;
 
   constructor({
     body,
@@ -154,11 +154,11 @@ export class GitConventional {
  */
 export class GitCommitWithConventional extends GitCommit {
   constructor(
-    public author: string,
-    public date: string,
-    public email: string,
-    public message: string,
-    public sha: string,
+    public override author: string,
+    public override date: string,
+    public override email: string,
+    public override message: string,
+    public override sha: string,
     public conventional: GitConventional,
   ) {
     super(author, date, email, message, sha);
@@ -191,7 +191,7 @@ export class GitCommitWithConventionalAndPackageInfo extends GitCommitWithConven
 }
 
 export type PackageInfoOpts = {
-  filesChanged?: string[];
+  filesChanged?: string[] | undefined;
   isPrivate: boolean;
   name: string;
   packagePath: string;
@@ -209,7 +209,7 @@ export class PackageInfo {
   pkg: PackageJson;
   root: boolean;
   version: string;
-  filesChanged?: string[];
+  filesChanged?: string[] | undefined;
 
   constructor({
     filesChanged,

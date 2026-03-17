@@ -160,9 +160,16 @@ export async function synchronizeBumps(
         )) {
           if (dependentDepName !== bump.packageInfo.name) continue;
 
-          // @ts-expect-error - silence tsc because accessors here are safe, as we've already checked for key existence
+          const depValue = dependent.pkg[dependentPjsonKey];
+          if (
+            !depValue ||
+            typeof depValue !== 'object' ||
+            Array.isArray(depValue)
+          )
+            continue;
+
           const existingdependentDepSemver = String(
-            dependent.pkg[dependentPjsonKey][dependentDepName],
+            (depValue as Record<string, string>)[dependentDepName],
           );
 
           // we add some looseness for monorepos and package managers
@@ -205,8 +212,7 @@ export async function synchronizeBumps(
           // so we should only change the package.json file here
           // if it was an actual parsed thing
           if (semverDetails) {
-            // @ts-expect-error - silence tsc because accessors here are safe, as we've already checked for key existence
-            dependent.pkg[dependentPjsonKey][dependentDepName] =
+            (depValue as Record<string, string>)[dependentDepName] =
               `${operatorTouse}${bump.to}`;
           }
 
@@ -239,9 +245,9 @@ export async function synchronizeBumps(
             fixedCWD,
           );
 
-          recursedResults.bumps.forEach((b) => {
+          for (const b of recursedResults.bumps) {
             clonedBumpsByPackageName.set(b.packageInfo.name, b);
-          });
+          }
         }
       }
     }

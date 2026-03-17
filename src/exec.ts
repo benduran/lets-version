@@ -13,7 +13,7 @@ export function exec(
     ...opts
   }: ExecAsyncOpts,
 ) {
-  if (verbose) const [cmd, ...args] = command.split(/\s+/);
+  const [cmd, ...args] = command.split(/\s+/);
 
   if (!cmd) throw new Error('unable to spawn because no command was given');
 
