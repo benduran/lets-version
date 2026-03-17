@@ -1,3 +1,11 @@
+## 1.6.1-beta.2 (2026-03-17)
+
+### 🔀 Miscellaneous 🔀
+
+- chore: added barrel file (8912ab29fbd98c9153c9115403d2deeb6b7ba3dd)
+
+---
+
 ## 1.6.1-beta.1 (2026-03-17)
 
 ### 🛠️ Fixes 🛠️
