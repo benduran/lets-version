@@ -1,7 +1,9 @@
 {
-  "exclude": [
-    "node_modules",
-    "src/__test__"
-  ],
+  "compilerOptions": {
+    "incremental": false,
+    "isolatedModules": false,
+    "noEmit": false
+  },
+  "exclude": ["dist", "node_modules", "src/__test__"],
   "extends": "./tsconfig.json"
 }

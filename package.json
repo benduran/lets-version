@@ -8,9 +8,9 @@
     "@npmcli/map-workspaces": "^5.0.3",
     "app-root-path": "^3.1.0",
     "conventional-commits-parser": "^3.2.4",
-    "dayjs": "^1.11.19",
+    "dayjs": "^1.11.20",
     "detect-indent": "^7.0.2",
-    "fs-extra": "^11.3.3",
+    "fs-extra": "^11.3.4",
     "package-manager-detector": "^1.6.0",
     "prompts": "^2.4.2",
     "semver": "^7.7.4",
@@ -21,32 +21,194 @@
   "description": "A package that reads your conventional commits and git history and recommends (or applies) a SemVer version bump for you",
   "devDependencies": {
     "@better-builds/ts-duality": "^1.3.2",
-    "@biomejs/biome": "^2.4.4",
-    "@commitlint/cli": "^20.4.2",
-    "@commitlint/config-conventional": "^20.4.2",
+    "@biomejs/biome": "^2.4.7",
+    "@commitlint/cli": "^20.5.0",
+    "@commitlint/config-conventional": "^20.5.0",
     "@types/conventional-commits-parser": "^5.0.2",
     "@types/fs-extra": "^11.0.4",
     "@types/prompts": "^2.4.9",
     "@types/semver": "^7.7.1",
     "@types/semver-utils": "^1.1.3",
     "@types/yargs": "^17.0.35",
-    "@vitest/coverage-v8": "^4.0.18",
-    "@vitest/ui": "^4.0.18",
+    "@vitest/coverage-v8": "^4.1.0",
+    "@vitest/ui": "^4.1.0",
     "chalk": "^5.6.2",
     "fast-glob": "^3.3.3",
     "husky": "^9.1.7",
-    "pnpm": "^10.30.1",
+    "pnpm": "^10.32.1",
     "tsup": "^8.5.1",
     "type-fest": "^5.4.4",
     "typescript": "^5.9.3",
-    "vite": "^7.3.1",
-    "vitest": "^4.0.18"
+    "vite": "^8.0.0",
+    "vitest": "^4.1.0"
   },
   "engines": {
     "bun": ">=1.3.1",
     "node": ">=22"
   },
-  "exports": "./dist/lets-version.js",
+  "exports": {
+    "./changelog": {
+      "import": {
+        "default": "./dist/esm/changelog.mjs",
+        "types": "./dist/esm/changelog.d.ts"
+      },
+      "require": {
+        "default": "./dist/cjs/changelog.cjs",
+        "types": "./dist/cjs/changelog.d.ts"
+      }
+    },
+    "./cli": {
+      "import": {
+        "default": "./dist/esm/cli.mjs",
+        "types": "./dist/esm/cli.d.ts"
+      },
+      "require": {
+        "default": "./dist/cjs/cli.cjs",
+        "types": "./dist/cjs/cli.d.ts"
+      }
+    },
+    "./cwd": {
+      "import": {
+        "default": "./dist/esm/cwd.mjs",
+        "types": "./dist/esm/cwd.d.ts"
+      },
+      "require": {
+        "default": "./dist/cjs/cwd.cjs",
+        "types": "./dist/cjs/cwd.d.ts"
+      }
+    },
+    "./dependencies": {
+      "import": {
+        "default": "./dist/esm/dependencies.mjs",
+        "types": "./dist/esm/dependencies.d.ts"
+      },
+      "require": {
+        "default": "./dist/cjs/dependencies.cjs",
+        "types": "./dist/cjs/dependencies.d.ts"
+      }
+    },
+    "./exec": {
+      "import": {
+        "default": "./dist/esm/exec.mjs",
+        "types": "./dist/esm/exec.d.ts"
+      },
+      "require": {
+        "default": "./dist/cjs/exec.cjs",
+        "types": "./dist/cjs/exec.d.ts"
+      }
+    },
+    "./getPackageManager": {
+      "import": {
+        "default": "./dist/esm/getPackageManager.mjs",
+        "types": "./dist/esm/getPackageManager.d.ts"
+      },
+      "require": {
+        "default": "./dist/cjs/getPackageManager.cjs",
+        "types": "./dist/cjs/getPackageManager.d.ts"
+      }
+    },
+    "./getPackages": {
+      "import": {
+        "default": "./dist/esm/getPackages.mjs",
+        "types": "./dist/esm/getPackages.d.ts"
+      },
+      "require": {
+        "default": "./dist/cjs/getPackages.cjs",
+        "types": "./dist/cjs/getPackages.d.ts"
+      }
+    },
+    "./git": {
+      "import": {
+        "default": "./dist/esm/git.mjs",
+        "types": "./dist/esm/git.d.ts"
+      },
+      "require": {
+        "default": "./dist/cjs/git.cjs",
+        "types": "./dist/cjs/git.d.ts"
+      }
+    },
+    "./lets-version": {
+      "import": {
+        "default": "./dist/esm/lets-version.mjs",
+        "types": "./dist/esm/lets-version.d.ts"
+      },
+      "require": {
+        "default": "./dist/cjs/lets-version.cjs",
+        "types": "./dist/cjs/lets-version.d.ts"
+      }
+    },
+    "./localDependencyGraph": {
+      "import": {
+        "default": "./dist/esm/localDependencyGraph.mjs",
+        "types": "./dist/esm/localDependencyGraph.d.ts"
+      },
+      "require": {
+        "default": "./dist/cjs/localDependencyGraph.cjs",
+        "types": "./dist/cjs/localDependencyGraph.d.ts"
+      }
+    },
+    "./package.json": "./package.json",
+    "./parser": {
+      "import": {
+        "default": "./dist/esm/parser.mjs",
+        "types": "./dist/esm/parser.d.ts"
+      },
+      "require": {
+        "default": "./dist/cjs/parser.cjs",
+        "types": "./dist/cjs/parser.d.ts"
+      }
+    },
+    "./readUserConfig": {
+      "import": {
+        "default": "./dist/esm/readUserConfig.mjs",
+        "types": "./dist/esm/readUserConfig.d.ts"
+      },
+      "require": {
+        "default": "./dist/cjs/readUserConfig.cjs",
+        "types": "./dist/cjs/readUserConfig.d.ts"
+      }
+    },
+    "./types": {
+      "import": {
+        "default": "./dist/esm/types.mjs",
+        "types": "./dist/esm/types.d.ts"
+      },
+      "require": {
+        "default": "./dist/cjs/types.cjs",
+        "types": "./dist/cjs/types.d.ts"
+      }
+    },
+    "./util": {
+      "import": {
+        "default": "./dist/esm/util.mjs",
+        "types": "./dist/esm/util.d.ts"
+      },
+      "require": {
+        "default": "./dist/cjs/util.cjs",
+        "types": "./dist/cjs/util.d.ts"
+      }
+    },
+    "./workspaces": {
+      "import": {
+        "default": "./dist/esm/workspaces.mjs",
+        "types": "./dist/esm/workspaces.d.ts"
+      },
+      "require": {
+        "default": "./dist/cjs/workspaces.cjs",
+        "types": "./dist/cjs/workspaces.d.ts"
+      }
+    },
+    "./writePackageJSON": {
+      "import": {
+        "default": "./dist/esm/writePackageJSON.mjs",
+        "types": "./dist/esm/writePackageJSON.d.ts"
+      },
+      "require": {
+        "default": "./dist/cjs/writePackageJSON.cjs",
+        "types": "./dist/cjs/writePackageJSON.d.ts"
+      }
+    }
+  },
   "files": [
     "dist/",
     "bin/"

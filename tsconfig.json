@@ -16,7 +16,12 @@
     "inlineSources": false,
     "isolatedModules": true,
     "jsx": "react-jsx",
-    "lib": ["dom", "dom.iterable", "ESNext", "webworker"],
+    "lib": [
+      "dom",
+      "dom.iterable",
+      "ESNext",
+      "webworker"
+    ],
     "module": "nodenext",
     "moduleResolution": "nodenext",
     "noEmit": true,
@@ -33,6 +38,7 @@
     "resolveJsonModule": true,
     "resolvePackageJsonExports": true,
     "resolvePackageJsonImports": true,
+    "rootDir": "./src",
     "skipLibCheck": true,
     "strict": true,
     "strictBindCallApply": true,
@@ -45,6 +51,12 @@
     "useUnknownInCatchVariables": true,
     "verbatimModuleSyntax": true
   },
-  "exclude": ["dist", "node_modules"],
-  "include": ["./**/*.ts", "./**/*.tsx"]
+  "exclude": [
+    "dist",
+    "node_modules"
+  ],
+  "include": [
+    "./**/*.ts",
+    "./**/*.tsx"
+  ]
 }
