@@ -1,3 +1,17 @@
+## 1.6.1-beta.0 (2026-03-17)
+
+### ✨ Features ✨
+
+- feat: skip packages (2d6154381225c6a4b5613aa9df6b2773ae93a77f)
+
+
+
+### 🔀 Miscellaneous 🔀
+
+- chore: updated deps and introduced biome. also added initial CLI flag for ignoring a package (866bb557eb69c3ec67fc094dd53e77b4af3b5908)
+
+---
+
 ## 1.6.0 (2025-11-28)
 
 ### ✨ Features ✨
