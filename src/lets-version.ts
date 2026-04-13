@@ -311,6 +311,12 @@ export interface GetRecommendedBumpsByPackageReturnType {
   bumpsByPackageName: Map<string, BumpRecommendation>;
   packages: PackageInfo[];
   conventional: GitCommitWithConventionalAndPackageInfo[];
+  /**
+   * Packages that were skipped from versioning but still had their
+   * dependency references updated in-memory. These should have their
+   * package.json written to disk so dependencies stay current.
+   */
+  skippedBumps: BumpRecommendation[];
 }
 
 export interface GetRecommendedBumpsByPackageOpts
@@ -327,6 +333,7 @@ export interface GetRecommendedBumpsByPackageOpts
   updateOptional?: boolean;
   cwd?: string;
   skip?: string[];
+  customConfig?: LetsVersionConfig;
 }
 
 /**
@@ -341,6 +348,7 @@ export async function getRecommendedBumpsByPackage(
 ): Promise<GetRecommendedBumpsByPackageReturnType> {
   const {
     commitDateFormat,
+    customConfig: customConfigOverride,
     names,
     releaseAs = ReleaseAsPresets.AUTO,
     noFetchAll = false,
@@ -352,6 +360,9 @@ export async function getRecommendedBumpsByPackage(
 
   const fixedCWD = fixCWD(cwd);
 
+  const customConfig =
+    customConfigOverride ?? (await readLetsVersionConfig(fixedCWD));
+
   const allPackages = await getPackages(fixedCWD);
   const filteredPackages = await filterPackagesByNames(
     allPackages,
@@ -359,12 +370,31 @@ export async function getRecommendedBumpsByPackage(
     fixedCWD,
   );
 
+  // Merge skipPackages from config with CLI skip option
+  const configSkipPackages = customConfig?.skipPackages;
+  let resolvedSkip = opts?.skip ?? [];
+  if (configSkipPackages) {
+    if (typeof configSkipPackages === 'function') {
+      const configSkipNames = allPackages
+        .filter((p) => configSkipPackages(p.name))
+        .map((p) => p.name);
+      resolvedSkip = Array.from(
+        new Set([...resolvedSkip, ...configSkipNames]),
+      );
+    } else {
+      resolvedSkip = Array.from(
+        new Set([...resolvedSkip, ...configSkipPackages]),
+      );
+    }
+  }
+
   if (!filteredPackages.length)
     return {
       bumps: [],
       bumpsByPackageName: new Map(),
       conventional: [],
       packages: [],
+      skippedBumps: [],
     };
 
   const conventional = await gitConventionalForAllPackages({
@@ -451,13 +481,13 @@ export async function getRecommendedBumpsByPackage(
   );
 
   // Filter out skipped packages from the results, but they were still used in the dependency graph calculations
-  const skip = opts?.skip;
-  if (skip && skip.length > 0) {
+  if (resolvedSkip.length > 0) {
     const filteredBumps = filterOutPackagesByNames(
       synchronizedBumps.bumps.map((b) => b.packageInfo),
-      skip,
+      resolvedSkip,
     );
     const filteredBumpsNames = new Set(filteredBumps.map((p) => p.name));
+    const skipSet = new Set(resolvedSkip);
 
     return {
       bumps: synchronizedBumps.bumps.filter((b) =>
@@ -470,10 +500,13 @@ export async function getRecommendedBumpsByPackage(
       ),
       conventional,
       packages: filteredBumps,
+      skippedBumps: synchronizedBumps.bumps.filter((b) =>
+        skipSet.has(b.packageInfo.name),
+      ),
     };
   }
 
-  return { ...synchronizedBumps, conventional };
+  return { ...synchronizedBumps, conventional, skippedBumps: [] };
 }
 
 export async function getSynchronizedBumpsByPackage(
@@ -669,6 +702,7 @@ export async function applyRecommendedBumpsByPackage(
   if (!allPackages.length) return null;
 
   const synchronized = await getRecommendedBumpsByPackage({
+    customConfig: customConfig ?? undefined,
     cwd: fixedCWD,
     force,
     names,
@@ -728,8 +762,17 @@ export async function applyRecommendedBumpsByPackage(
     );
 
   // flush package.json updates out to disk
+  // For skipped packages, restore their original version so only dependency
+  // references are updated (not their own version number)
+  for (const skipped of synchronized.skippedBumps) {
+    if (skipped.from) {
+      skipped.packageInfo.version = skipped.from;
+      skipped.packageInfo.pkg.version = skipped.from;
+    }
+  }
+  const allBumpsToWrite = [...synchronized.bumps, ...synchronized.skippedBumps];
   await Promise.all(
-    synchronized.bumps.map(async (b) => {
+    allBumpsToWrite.map(async (b) => {
       if (dryRun) {
         return console.info(
           `Will write package.json updates for ${b.packageInfo.name} to ${b.packageInfo.packageJSONPath}`,

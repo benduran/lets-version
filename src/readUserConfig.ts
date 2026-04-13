@@ -16,6 +16,7 @@ export type ChangelogConfig = {
 
 export type LetsVersionConfig = {
   changelog?: ChangelogConfig;
+  skipPackages?: string[] | ((packageName: string) => boolean);
 };
 
 /**

@@ -306,6 +306,11 @@ Options:
                         endencies" fields             [boolean] [default: false]
       --updateOptional  If true, will update any dependent "package.json#optiona
                         lDependencies" fields         [boolean] [default: false]
+      --skipPackage     If set, will explicitly skip these packages from the ve
+                        rsion bump operation, but will still use them when comp
+                        uting transitive bumps. Skipped packages will still hav
+                        e their dependency references updated.
+                                                           [array] [default: []]
 ```
 
 ### `apply-bumps`
@@ -390,6 +395,11 @@ Options:
                           ps                          [boolean] [default: false]
       --noPush            If true, will not push changes and tags to origin
                                                       [boolean] [default: false]
+      --skipPackage       If set, will explicitly skip these packages from the v
+                          ersion bump operation, but will still use them when c
+                          omputing transitive bumps. Skipped packages will stil
+                          l have their dependency references updated.
+                                                           [array] [default: []]
   -y, --yes               If true, skips any confirmation prompts. Useful if you
                            need to automate this process in CI
                                                       [boolean] [default: false]
@@ -505,6 +515,7 @@ NOTE: It is possible for your bump recommendation to not change. If this is the 
   - `opts?.noFetchTags?: boolean` - Defaults to `false`
   - `opts?.updatePeer?: boolean` - Defaults to `false`
   - `opts?.updateOptional?: boolean` - Defaults to `false`
+  - `opts?.skip?: string[]` - If set, will explicitly skip these packages from the version bump operation, but will still use them when computing transitive bumps. Skipped packages will still have their dependency references updated. Defaults to `[]`
   - `opts?.cwd?: string` - Defaults to `appRootPath.toString()`
 
 ### `applyRecommendedBumpsByPackage(opts)`
@@ -528,6 +539,7 @@ NOTE: It is possible for your bump recommendation to not change. If this is the 
   - `opts?.noChangelog` - If true, will not write CHANGELOG.md updates for each package that has changed. Defaults to `false`.
   - `opts?.dryRun` - If true, will print the changes that are expected to happen at every step instead of actually writing the changes. Defaults to `false`.
     array of change log entries and returns the full changelog entry string. Defaults to `undefined`.
+  - `opts?.skip?: string[]` - If set, will explicitly skip these packages from the version bump operation, but will still use them when computing transitive bumps. Skipped packages will still have their dependency references updated. Defaults to `[]`
   - `opts?.cwd?: string` - Defaults to `appRootPath.toString()`
 
 ### `getChangedFilesSinceBranch(opts)`
@@ -558,6 +570,23 @@ The `lets-version` library supports some additional configurations, which can be
 import { defineLetsVersionConfig } from '@better-builds/lets-version';
 
 export default defineLetsVersionConfig({
+  /**
+   * Packages to skip from the version bump operation. Skipped packages will
+   * not receive a version bump, changelog entry, or git tag, but their
+   * dependency references will still be updated to point to the latest
+   * versions of other packages in the repository.
+   *
+   * Can be a static array of package names, or a predicate function that
+   * receives a package name and returns true to skip it.
+   *
+   * This is merged with any --skipPackage flags passed via the CLI.
+   */
+  // As a string array:
+  skipPackages: ['@my-scope/app-a', '@my-scope/app-b'],
+
+  // Or as a predicate function:
+  skipPackages: (packageName) => packageName.startsWith('@my-scope/app-'),
+
   changelog: {
     /**
      * A custom formatter that will take in all of the changes for a version and output what the change
