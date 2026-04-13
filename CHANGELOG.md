@@ -1,3 +1,11 @@
+## 1.6.1-beta.3 (2026-04-13)
+
+### 🔀 Miscellaneous 🔀
+
+- chore: PR feedback round 2, and also added support for skip packages via the config file (8b3598cc14da605ca8db1b24e483ae2d8ee4c90d)
+
+---
+
 ## 1.6.1-beta.2 (2026-03-17)
 
 ### 🔀 Miscellaneous 🔀
