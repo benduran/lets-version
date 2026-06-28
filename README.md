@@ -1,3 +1,5 @@
+> **DEPRECATED** — This project is no longer maintained. I no longer work at an organization that requires the use of a tool like this, and as such, I am not providing updates, support, or accepting contributions. Feel free to fork if you find it useful. All existing Github tickets have been closed and the repository has been archived.
+
 # lets-version
 
 A package that reads your conventional commits and git history and recommends (or applies) a SemVer version bump for you. Supports single-package repositories, as well as multi-package repositories!
