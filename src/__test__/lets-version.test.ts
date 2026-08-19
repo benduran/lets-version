@@ -6,7 +6,8 @@ import fs from 'fs-extra';
 import type { PackageJson } from 'type-fest';
 import { describe, expect, it } from 'vitest';
 
-import { listPackages } from '../lets-version.js';
+import { getPackages } from '../getPackages.js';
+import { getRecommendedBumpsByPackage, listPackages } from '../lets-version.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -49,6 +50,7 @@ describe('lets-version.js tests', () => {
   const multiYarnProjectPath = path.resolve(__dirname, './dummyProjects/multiYarn');
   const singlePNPMProjectPath = path.resolve(__dirname, './dummyProjects/singlePNPM');
   const multiPNPMProjectPath = path.resolve(__dirname, './dummyProjects/multiPNPM');
+  const versionlessRootProjectPath = path.resolve(__dirname, './dummyProjects/versionlessRoot');
 
   it('Should list the only package in a single-package NPM repository', async () => {
     const pjson = await readPJSON(singleNPMProjectPath);
@@ -105,5 +107,27 @@ describe('lets-version.js tests', () => {
       const p = allPjsons[i];
       expect(r?.pkg).toStrictEqual(p);
     }
+  });
+
+  it('Should not recommend a bump for a root package that has no version', async () => {
+    // precondition: the root is discovered (listPackages hides roots in a
+    // monorepo, so go through getPackages) and it has nothing to bump from
+    const root = (await getPackages(versionlessRootProjectPath)).find(p => p.root);
+
+    expect(root).toBeDefined();
+    expect(root?.version).toBe('');
+
+    // the root devDepends on lib-a, so bumping lib-a cascades onto it
+    expect(root?.pkg.devDependencies?.['lib-a']).toBeDefined();
+
+    const { bumpsByPackageName } = await getRecommendedBumpsByPackage({
+      cwd: versionlessRootProjectPath,
+      force: true,
+      noFetchAll: true,
+      noFetchTags: true,
+    });
+
+    expect(bumpsByPackageName.has('versionless-root')).toBe(false);
+    expect(bumpsByPackageName.get('lib-a')?.to).toBeTruthy();
   });
 });

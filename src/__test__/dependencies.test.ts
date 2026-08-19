@@ -190,6 +190,23 @@ describe('dependencies.js tests', () => {
       `${semver.inc(pjsonWithDifferentVersion.version ?? '', 'prerelease', undefined, 'beta')}.${sha}`,
     );
     expect(bump10.type).toBe(BumpType.PRERELEASE);
+
+    // uniqify against a bump that has no prerelease has to introduce one with a
+    // "-", because joining the sha on with a "." makes a 4th version segment
+    const bump11 = await getBumpRecommendationForPackageInfo(
+      pjsonWithDifferentVersion,
+      pjsonWithDifferentVersion.version,
+      BumpType.PATCH,
+      undefined,
+      ReleaseAsPresets.PATCH,
+      '',
+      true,
+    );
+    expect(bump11.to).toBe(`${semver.inc(pjsonWithDifferentVersion.version ?? '', 'patch')}-${sha}`);
+    expect(semver.valid(bump11.to)).toBeTruthy();
+
+    // and the prerelease case above must stay valid too
+    expect(semver.valid(bump10.to)).toBeTruthy();
   });
 
   it('Should return a valid bump recommendation for monorepo packages', async () => {

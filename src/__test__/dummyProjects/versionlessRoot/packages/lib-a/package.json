@@ -1,0 +1,6 @@
+{
+  "private": true,
+  "name": "lib-a",
+  "version": "1.2.3",
+  "main": "src/index.js"
+}
