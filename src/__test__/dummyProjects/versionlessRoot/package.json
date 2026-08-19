@@ -1,0 +1,8 @@
+{
+  "private": true,
+  "name": "versionless-root",
+  "workspaces": ["./packages/*"],
+  "devDependencies": {
+    "lib-a": "1.2.3"
+  }
+}

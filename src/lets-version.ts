@@ -6,6 +6,7 @@ import os from 'os';
 import path from 'path';
 import prompts from 'prompts';
 import semver from 'semver';
+import type { LiteralUnion } from 'type-fest';
 
 import { getChangelogUpdateForPackageInfo, getFormattedChangelogDate } from './changelog.js';
 import { fixCWD } from './cwd.js';
@@ -212,7 +213,7 @@ export interface GetRecommendedBumpsByPackageReturnType {
 
 export interface GetRecommendedBumpsByPackageOpts extends Pick<GitCommitsSinceOpts, 'commitDateFormat'> {
   names?: string[];
-  releaseAs?: ReleaseAsPresets;
+  releaseAs?: LiteralUnion<ReleaseAsPresets, string>;
   preid?: string;
   uniqify?: boolean;
   saveExact?: boolean;
@@ -248,7 +249,17 @@ export async function getRecommendedBumpsByPackage(
   const fixedCWD = fixCWD(cwd);
 
   const allPackages = await getPackages(fixedCWD);
-  const filteredPackages = await filterPackagesByNames(allPackages, names, fixedCWD);
+
+  // a package with no "version" (a bare monorepo root, most often) has nothing
+  // to bump from, and would otherwise be recommended an empty version and have
+  // it written straight back into its package.json
+  const versionedPackages = allPackages.filter(p => Boolean(p.version));
+
+  for (const { name } of allPackages.filter(p => !p.version)) {
+    console.warn(`Skipping ${name} because its package.json has no "version" to bump`);
+  }
+
+  const filteredPackages = await filterPackagesByNames(versionedPackages, names, fixedCWD);
 
   if (!filteredPackages.length)
     return {
@@ -334,7 +345,7 @@ export async function getRecommendedBumpsByPackage(
   const synchronizedBumps = await getSynchronizedBumpsByPackage(
     updatedOpts,
     bumpTypeByPackageName,
-    allPackages,
+    versionedPackages,
     tagsForPackagesMap,
   );
   return { ...synchronizedBumps, conventional };
@@ -362,6 +373,35 @@ export async function getSynchronizedBumpsByPackage(
 
   const filteredPackages = await filterPackagesByNames(allPackages, names, fixedCWD);
   const filteredPackagesByName = new Map(filteredPackages.map(p => [p.name, p]));
+
+  if (force) {
+    for (const packageInfo of filteredPackages) {
+      // any package that DOESN'T have a bump needs to get one.
+      // leave any that received a bump as-is, for accuracy
+      if (bumpTypeByPackageName.has(packageInfo.name)) continue;
+
+      let forcedBumpType = BumpType.PATCH;
+      switch (releaseAs) {
+        case ReleaseAsPresets.ALPHA:
+        case ReleaseAsPresets.BETA:
+          forcedBumpType = BumpType.PRERELEASE;
+          break;
+        case ReleaseAsPresets.MAJOR:
+          forcedBumpType = BumpType.MAJOR;
+          break;
+        case ReleaseAsPresets.MINOR:
+          forcedBumpType = BumpType.MINOR;
+          break;
+        case ReleaseAsPresets.PATCH:
+          forcedBumpType = BumpType.PATCH;
+          break;
+        default:
+          break;
+      }
+
+      bumpTypeByPackageName.set(packageInfo.name, forcedBumpType);
+    }
+  }
 
   const bumps: BumpRecommendation[] = [];
   for (const [packageName, bumpType] of bumpTypeByPackageName.entries()) {
@@ -401,42 +441,13 @@ export async function getSynchronizedBumpsByPackage(
     fixedCWD,
   );
 
-  if (force) {
-    for (const packageInfo of filteredPackages) {
-      // any package that DOESN'T have a bump needs to get one.
-      // leave any that received a bump as-is, for accuracy
-      if (bumpTypeByPackageName.has(packageInfo.name)) continue;
-
-      let forcedBumpType = BumpType.PATCH;
-      switch (releaseAs) {
-        case ReleaseAsPresets.ALPHA:
-        case ReleaseAsPresets.BETA:
-          forcedBumpType = BumpType.PRERELEASE;
-          break;
-        case ReleaseAsPresets.MAJOR:
-          forcedBumpType = BumpType.MAJOR;
-          break;
-        case ReleaseAsPresets.MINOR:
-          forcedBumpType = BumpType.MINOR;
-          break;
-        case ReleaseAsPresets.PATCH:
-          forcedBumpType = BumpType.PATCH;
-          break;
-        default:
-          break;
-      }
-
-      bumpTypeByPackageName.set(packageInfo.name, forcedBumpType);
-    }
-  }
-
   return { ...synchronized };
 }
 
 export interface ApplyRecommendedBumpsByPackageOpts {
   commitDateFormat?: string;
   names?: string[];
-  releaseAs?: ReleaseAsPresets;
+  releaseAs?: LiteralUnion<ReleaseAsPresets, string>;
   preid?: string;
   uniqify?: boolean;
   saveExact?: boolean;

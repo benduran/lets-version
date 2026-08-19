@@ -1,6 +1,7 @@
 import appRootPath from 'app-root-path';
 import semver from 'semver';
 import semverUtils from 'semver-utils';
+import type { LiteralUnion } from 'type-fest';
 
 import { fixCWD } from './cwd.js';
 import { gitCurrentSHA } from './git.js';
@@ -71,7 +72,9 @@ export async function getBumpRecommendationForPackageInfo(
   let to = Boolean(fromToUse) && newBump ? newBump : packageInfo.version;
 
   if (uniqify) {
-    to += `.${await gitCurrentSHA(fixedCWD)}`;
+    const sha = await gitCurrentSHA(fixedCWD);
+
+    to = semver.prerelease(to) ? `${to}.${sha}` : `${to}-${sha}`;
   }
 
   return new BumpRecommendation(packageInfo, fromToUse, to, bumpTypeToUse, parentBump);
@@ -92,7 +95,7 @@ export async function synchronizeBumps(
   bumps: BumpRecommendation[],
   bumpsByPackageName: Map<string, BumpRecommendation>,
   allPackages: PackageInfo[],
-  releaseAs: ReleaseAsPresets,
+  releaseAs: LiteralUnion<ReleaseAsPresets, string>,
   preid: string | undefined,
   uniqify: boolean,
   saveExact: boolean,
