@@ -1,3 +1,11 @@
+## 1.6.3 (2026-08-19)
+
+### 🔀 Miscellaneous 🔀
+
+- chore: include type-fest as a prod dep and bumped some others (b7ffa3dd02253fce3a809d2dd4d86810f59cb411)
+
+---
+
 ## 1.6.2 (2026-08-19)
 
 ### 🔀 Miscellaneous 🔀
