@@ -1,3 +1,11 @@
+## 1.6.4 (2026-08-20)
+
+### 🛠️ Fixes 🛠️
+
+- fix: improve support in monorepos with prefix-style syntaxes (7dc53b614ec1815cde2bacb55928001dc92e4bb0)
+
+---
+
 ## 1.6.3 (2026-08-19)
 
 ### 🔀 Miscellaneous 🔀
