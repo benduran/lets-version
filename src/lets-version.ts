@@ -189,7 +189,7 @@ export interface GetConventionalCommitsByPackageOpts extends Pick<GitCommitsSinc
 export async function getConventionalCommitsByPackage(
   opts?: GetConventionalCommitsByPackageOpts,
 ): Promise<GitCommitWithConventionalAndPackageInfo[]> {
-  const { commitDateFormat, cwd = appRootPath.toString(), names, noFetchAll = false } = opts ?? {};
+  const { commitDateFormat, cwd = appRootPath.toString(), names, noFetchAll = false, noFetchTags = false } = opts ?? {};
   const fixedCWD = fixCWD(cwd);
 
   const filteredPackages = await filterPackagesByNames(await getPackages(fixedCWD), names, fixedCWD);
@@ -201,6 +201,7 @@ export async function getConventionalCommitsByPackage(
     cwd: fixedCWD,
     packageInfos: filteredPackages,
     noFetchAll,
+    noFetchTags,
   });
 }
 
@@ -274,6 +275,7 @@ export async function getRecommendedBumpsByPackage(
     cwd: fixedCWD,
     packageInfos: filteredPackages,
     noFetchAll,
+    noFetchTags,
   });
 
   const tagsForPackagesMap = new Map(

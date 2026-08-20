@@ -92,10 +92,16 @@ export async function gitCommitsSince(opts?: GitCommitsSinceOpts): Promise<GitCo
 let remoteTagsCache: Array<[string, string]> | null = null;
 
 /**
- * Grabs the full list of all tags available on upstream
+ * Grabs the full list of all tags available on upstream.
+ * `noFetchTags` opts out of the remote read entirely, so a caller that asked to
+ * stay off the network is not failed by an unreachable origin.
  */
-export async function gitRemoteTags(cwd = appRootPath.toString()): Promise<Array<[string, string]>> {
+export async function gitRemoteTags(
+  cwd = appRootPath.toString(),
+  noFetchTags = false,
+): Promise<Array<[string, string]>> {
   if (remoteTagsCache) return remoteTagsCache;
+  if (noFetchTags) return [];
 
   const fixedCWD = fixCWD(cwd);
 
@@ -162,11 +168,15 @@ export function formatVersionTagForPackage(packageInfo: PackageInfo): string {
 export async function gitLastKnownPublishTagInfoForPackage(
   packageInfo: PackageInfo,
   cwd = appRootPath.toString(),
+  noFetchTags = false,
 ): Promise<PublishTagInfo | null> {
   const fixedCWD = fixCWD(cwd);
 
   // tag may either be on upstream or local-only. We need to treat both cases as "exists"
-  const [allRemoteTag, allLocalTags] = await Promise.all([gitRemoteTags(fixedCWD), gitLocalTags(fixedCWD)]);
+  const [allRemoteTag, allLocalTags] = await Promise.all([
+    gitRemoteTags(fixedCWD, noFetchTags),
+    gitLocalTags(fixedCWD),
+  ]);
 
   // newest / largest tags first
   const allTags = [...(allRemoteTag ?? []), ...(allLocalTags ?? [])].sort((a, b) => b[0].localeCompare(a[0]));
@@ -214,15 +224,13 @@ export async function getLastKnownPublishTagInfoForAllPackages(
 ): Promise<PublishTagInfo[]> {
   const fixedCWD = fixCWD(cwd);
 
-  if (!noFetchTags) gitFetchAllTags(fixedCWD);
+  if (!noFetchTags) await gitFetchAllTags(fixedCWD);
 
-  // warm up the tags cache
-  gitRemoteTags(fixedCWD);
-  gitLocalTags(fixedCWD);
+  await Promise.all([gitRemoteTags(fixedCWD, noFetchTags), gitLocalTags(fixedCWD)]);
 
   return Promise.all(
     packages.map(async p => {
-      const result = await gitLastKnownPublishTagInfoForPackage(p, fixedCWD);
+      const result = await gitLastKnownPublishTagInfoForPackage(p, fixedCWD, noFetchTags);
 
       return new PublishTagInfo(p.name, result?.tag ?? null, result?.sha ?? null);
     }),
@@ -302,6 +310,7 @@ export async function getAllFilesChangedSinceBranch(
 
 interface GitConventionalForPackageOpts extends GitCommitsSinceOpts {
   noFetchAll?: boolean;
+  noFetchTags?: boolean;
   packageInfo: PackageInfo;
 }
 /**
@@ -311,11 +320,11 @@ interface GitConventionalForPackageOpts extends GitCommitsSinceOpts {
 export async function gitConventionalForPackage(
   opts: GitConventionalForPackageOpts,
 ): Promise<GitCommitWithConventionalAndPackageInfo[]> {
-  const { packageInfo, noFetchAll = false, cwd = appRootPath.toString(), ...rest } = opts;
+  const { packageInfo, noFetchAll = false, noFetchTags = false, cwd = appRootPath.toString(), ...rest } = opts;
   const fixedCWD = fixCWD(cwd);
 
-  if (!noFetchAll) gitFetchAll(fixedCWD);
-  const taginfo = await gitLastKnownPublishTagInfoForPackage(packageInfo, fixedCWD);
+  if (!noFetchAll) await gitFetchAll(fixedCWD);
+  const taginfo = await gitLastKnownPublishTagInfoForPackage(packageInfo, fixedCWD, noFetchTags);
   const relPackagePath = path.relative(cwd, packageInfo.packagePath);
 
   // in a prior version of lets-version, we used to error out if there wasn't a previous publish at all,
@@ -351,7 +360,7 @@ export async function gitConventionalForPackage(
 export async function gitConventionalForAllPackages(
   opts: Omit<GitConventionalForPackageOpts, 'packageInfo'> & { packageInfos: PackageInfo[] },
 ): Promise<GitCommitWithConventionalAndPackageInfo[]> {
-  const { packageInfos, noFetchAll = false, cwd = appRootPath.toString(), ...rest } = opts;
+  const { packageInfos, noFetchAll = false, noFetchTags = false, cwd = appRootPath.toString(), ...rest } = opts;
   const fixedCWD = fixCWD(cwd);
 
   return (
@@ -361,6 +370,7 @@ export async function gitConventionalForAllPackages(
           ...rest,
           cwd: fixedCWD,
           noFetchAll,
+          noFetchTags,
           packageInfo: p,
         }),
       ),
