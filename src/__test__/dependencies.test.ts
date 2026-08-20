@@ -386,4 +386,61 @@ describe('dependencies.js tests', () => {
       expect(d).toBe(dBump?.to);
     }
   });
+  it('Should resolve workspace: and catalog: protocol ranges to the bumped version', async () => {
+    const cwd = path.join(__dirname, 'workspaceProtocol');
+    const packages = await getPackages(cwd);
+
+    expect(packages).toBeDefined();
+
+    const bumpTypeByPackageName: Map<string, BumpType> = new Map();
+    bumpTypeByPackageName.set('dep', BumpType.PATCH);
+
+    const { packages: updatedPackages } = await getSynchronizedBumpsByPackage(
+      { cwd },
+      bumpTypeByPackageName,
+      packages,
+      new Map<string, PublishTagInfo>(),
+    );
+
+    const depRangeByPackageName = new Map(updatedPackages.map(p => [p.name, p.pkg.dependencies?.dep]));
+
+    // a protocol prefix carries the range operator in place of a semver operator,
+    // so it has to be translated rather than skipped
+    expect(depRangeByPackageName.get('star')).toBe('1.0.1');
+    expect(depRangeByPackageName.get('caret')).toBe('^1.0.1');
+    expect(depRangeByPackageName.get('tilde')).toBe('~1.0.1');
+    expect(depRangeByPackageName.get('bare')).toBe('1.0.1');
+    expect(depRangeByPackageName.get('catalogRef')).toBe('1.0.1');
+
+    // pnpm and bun both treat a bare `workspace:` as `workspace:*`, so the two
+    // must never diverge here
+    expect(depRangeByPackageName.get('bare')).toBe(depRangeByPackageName.get('star'));
+
+    // ranges that already parsed as semver must keep behaving exactly as before
+    expect(depRangeByPackageName.get('pinned')).toBe('1.0.1');
+    expect(depRangeByPackageName.get('plain')).toBe('^1.0.1');
+  });
+
+  it('Should let saveExact override a workspace: range operator', async () => {
+    const cwd = path.join(__dirname, 'workspaceProtocol');
+    const packages = await getPackages(cwd);
+
+    const bumpTypeByPackageName: Map<string, BumpType> = new Map();
+    bumpTypeByPackageName.set('dep', BumpType.PATCH);
+
+    const { packages: updatedPackages } = await getSynchronizedBumpsByPackage(
+      { cwd, saveExact: true },
+      bumpTypeByPackageName,
+      packages,
+      new Map<string, PublishTagInfo>(),
+    );
+
+    const depRangeByPackageName = new Map(updatedPackages.map(p => [p.name, p.pkg.dependencies?.dep]));
+
+    expect(depRangeByPackageName.get('caret')).toBe('1.0.1');
+    expect(depRangeByPackageName.get('tilde')).toBe('1.0.1');
+    expect(depRangeByPackageName.get('star')).toBe('1.0.1');
+    expect(depRangeByPackageName.get('bare')).toBe('1.0.1');
+    expect(depRangeByPackageName.get('bare')).toBe(depRangeByPackageName.get('star'));
+  });
 });

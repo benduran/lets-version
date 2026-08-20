@@ -10,6 +10,17 @@ import { BumpRecommendation, BumpType, PackageInfo, ReleaseAsPresets } from './t
 import { isPackageJSONDependencyKeySupported } from './util.js';
 
 /**
+ * Range operator each `workspace:` / `catalog:` wildcard translates to when the
+ * dependency is rewritten for publishing, matching what pnpm and bun emit.
+ */
+const PROTOCOL_RANGE_OPERATORS = new Map([
+  ['', ''],
+  ['*', ''],
+  ['^', '^'],
+  ['~', '~'],
+]);
+
+/**
  * Given a parsed packageInfo object and some parameters,
  * performs a semver.inc()
  */
@@ -151,13 +162,18 @@ export async function synchronizeBumps(
 
           const [semverDetails] = semverUtils.parseRange(actualDeclaredSemver);
 
+          // a protocol range carries its operator after the prefix (`workspace:^`)
+          // rather than inside a parseable semver, so translate it instead of
+          // leaving the dependency pointing at an unpublishable range
+          const protocolOperator = prefix ? PROTOCOL_RANGE_OPERATORS.get(actualDeclaredSemver.trim()) : undefined;
+
           if (!prefix && !semverDetails) {
             throw new Error(
               `unable to synchronize deps because ${dependent.name} has a bad semver specified for ${dependentDepName} of ${existingdependentDepSemver}`,
             );
           }
           const semverDetailsToUse = semverDetails ?? {};
-          const { operator = '' } = semverDetailsToUse;
+          const { operator = protocolOperator ?? '' } = semverDetailsToUse;
 
           let operatorTouse = operator;
 
@@ -175,11 +191,9 @@ export async function synchronizeBumps(
             operatorTouse = '^';
           }
 
-          // a prefixed semver for use with certain package managers
-          // might not translate into valid semver (it could be empty),
-          // so we should only change the package.json file here
-          // if it was an actual parsed thing
-          if (semverDetails) {
+          // only rewrite when the declared range actually resolved to something,
+          // either as real semver or as a recognized protocol wildcard
+          if (semverDetails || typeof protocolOperator === 'string') {
             // @ts-expect-error - silence tsc because accessors here are safe, as we've already checked for key existence
             dependent.pkg[dependentPjsonKey][dependentDepName] = `${operatorTouse}${bump.to}`;
           }
