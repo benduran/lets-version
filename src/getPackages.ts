@@ -1,8 +1,8 @@
+import { promises as fs } from 'node:fs';
+import path from 'node:path';
 import mapWorkspaces from '@npmcli/map-workspaces';
 import appRootPath from 'app-root-path';
-import { promises as fs } from 'fs';
-import path from 'path';
-import { PackageJson } from 'type-fest';
+import type { PackageJson } from 'type-fest';
 
 import { fixCWD } from './cwd.js';
 import { exec } from './exec.js';
@@ -23,7 +23,9 @@ export async function getPackages(cwd = appRootPath.toString()) {
 
   const rootPJSONPath = path.join(fixedCWD, 'package.json');
 
-  const rootPJSON = JSON.parse(await fs.readFile(rootPJSONPath, 'utf8')) as PackageJson;
+  const rootPJSON = JSON.parse(
+    await fs.readFile(rootPJSONPath, 'utf8'),
+  ) as PackageJson;
 
   let workspaces = new Map<string, string>();
 
@@ -42,7 +44,11 @@ export async function getPackages(cwd = appRootPath.toString()) {
         version: string;
       }> = JSON.parse(pnpmOutput || '');
 
-      workspaces = new Map(foundPnpmWorkspaces.filter(w => w.name !== rootPJSON.name).map(w => [w.name, w.path]));
+      workspaces = new Map(
+        foundPnpmWorkspaces
+          .filter(w => w.name !== rootPJSON.name)
+          .map(w => [w.name, w.path]),
+      );
     } catch {
       // likely a single package repo, we just ignore the root package until later down the line
       workspaces = new Map();
@@ -68,13 +74,15 @@ export async function getPackages(cwd = appRootPath.toString()) {
 
   const packages = await Promise.all(
     Array.from(workspaces.entries()).map(async ([name, packagePath]) => {
-      const pjson = JSON.parse(await fs.readFile(path.join(packagePath, 'package.json'), 'utf8')) as PackageJson;
+      const pjson = JSON.parse(
+        await fs.readFile(path.join(packagePath, 'package.json'), 'utf8'),
+      ) as PackageJson;
 
       return new PackageInfo({
         isPrivate: pjson.private ?? false,
         name,
-        packagePath,
         packageJSONPath: path.join(packagePath, 'package.json'),
+        packagePath,
         pkg: pjson,
         root: false,
         version: pjson.version || '',
@@ -83,7 +91,9 @@ export async function getPackages(cwd = appRootPath.toString()) {
   );
 
   // always include the root
-  return [rootPackage, ...packages].sort((a, b) => a.name.localeCompare(b.name));
+  return [rootPackage, ...packages].sort((a, b) =>
+    a.name.localeCompare(b.name),
+  );
 }
 
 /**
@@ -96,17 +106,24 @@ export async function getAllPackagesChangedBasedOnFilesModified(
   cwd = appRootPath.toString(),
 ): Promise<PackageInfo[]> {
   const fixedCWD = fixCWD(cwd);
-  const packagesToCheck = packages?.length ? packages : await getPackages(fixedCWD);
+  const packagesToCheck = packages?.length
+    ? packages
+    : await getPackages(fixedCWD);
 
   const out = new Map<string, PackageInfo>();
 
   for (const filePath of filesModified) {
-    const touchedPackage = packagesToCheck.find(p => filePath.includes(p.packagePath));
+    const touchedPackage = packagesToCheck.find(p =>
+      filePath.includes(p.packagePath),
+    );
     if (touchedPackage) {
       const prevTrackedTouchedPackage = out.get(touchedPackage.name);
       const updatedPackage = new PackageInfo({
         ...touchedPackage,
-        filesChanged: [...(prevTrackedTouchedPackage?.filesChanged ?? []), filePath],
+        filesChanged: [
+          ...(prevTrackedTouchedPackage?.filesChanged ?? []),
+          filePath,
+        ],
       });
       out.set(touchedPackage.name, updatedPackage);
     }
@@ -133,7 +150,8 @@ export async function filterPackagesByNames(
 
   const namesSet = new Set(names ?? []);
 
-  const out = !namesSet.size ? packages : packages.filter(p => namesSet.has(p.name));
+  const out =
+    namesSet.size === 0 ? packages : packages.filter(p => namesSet.has(p.name));
 
   const isMonorepo = await detectIfMonorepo(fixedCWD);
 

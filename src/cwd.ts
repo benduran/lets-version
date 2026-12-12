@@ -5,5 +5,7 @@ import path from 'node:path';
  * it if it's relative, or leaves it as-is if it's absolute
  */
 export function fixCWD(cwd: string): string {
-  return path.isAbsolute(cwd) ? cwd : path.resolve(path.join(process.cwd(), cwd));
+  return path.isAbsolute(cwd)
+    ? cwd
+    : path.resolve(path.join(process.cwd(), cwd));
 }

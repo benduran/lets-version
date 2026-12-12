@@ -1,15 +1,17 @@
 import dayjs from 'dayjs';
 
 import { conventionalCommitToBumpType } from './parser.js';
-import {
+import type {
   BumpRecommendation,
+  ChangeLogLineFormatter,
+  GitCommitWithConventionalAndPackageInfo,
+} from './types.js';
+import {
   BumpType,
   ChangelogEntryType,
-  ChangeLogLineFormatter,
   ChangelogUpdate,
   ChangelogUpdateEntry,
   ConventionalCommitType,
-  GitCommitWithConventionalAndPackageInfo,
   GitConventional,
 } from './types.js';
 
@@ -17,16 +19,24 @@ export function getFormattedChangelogDate(): string {
   return dayjs().format('YYYY-MM-DD');
 }
 
-export interface GenerateChangelogOpts {
+export type GenerateChangelogOpts = {
   bumps: BumpRecommendation[];
   commits: GitCommitWithConventionalAndPackageInfo[];
   lineFormatter?: ChangeLogLineFormatter;
-}
+};
 
-export async function getChangelogUpdateForPackageInfo(opts: GenerateChangelogOpts): Promise<ChangelogUpdate[]> {
-  const bumpsByPackageName = new Map(opts.bumps.map(b => [b.packageInfo.name, b]));
+// biome-ignore lint/suspicious/useAwait: Preserve the promise-returning public API.
+export async function getChangelogUpdateForPackageInfo(
+  opts: GenerateChangelogOpts,
+): Promise<ChangelogUpdate[]> {
+  const bumpsByPackageName = new Map(
+    opts.bumps.map(b => [b.packageInfo.name, b]),
+  );
 
-  const conventionalByPackageName = new Map<string, GitCommitWithConventionalAndPackageInfo[]>();
+  const conventionalByPackageName = new Map<
+    string,
+    GitCommitWithConventionalAndPackageInfo[]
+  >();
   for (const c of opts.commits) {
     const existing = conventionalByPackageName.get(c.packageInfo.name) ?? [];
     conventionalByPackageName.set(c.packageInfo.name, [...existing, c]);
@@ -43,18 +53,28 @@ export async function getChangelogUpdateForPackageInfo(opts: GenerateChangelogOp
       );
     }
 
-    const toPush = new ChangelogUpdate(getFormattedChangelogDate(), bumpRecommendation, {});
+    const toPush = new ChangelogUpdate(
+      getFormattedChangelogDate(),
+      bumpRecommendation,
+      {},
+    );
     for (const c of commits) {
       if (!c.conventional.header) continue;
       const commitBumpType = conventionalCommitToBumpType(c);
 
       let entryType: ChangelogEntryType;
 
-      if (commitBumpType === BumpType.FIRST || commitBumpType === BumpType.MAJOR)
+      if (
+        commitBumpType === BumpType.FIRST ||
+        commitBumpType === BumpType.MAJOR
+      )
         entryType = ChangelogEntryType.BREAKING;
-      else if (commitBumpType === BumpType.MINOR) entryType = ChangelogEntryType.FEATURES;
-      else if (c.conventional.type === ConventionalCommitType.FIX) entryType = ChangelogEntryType.FIXES;
-      else if (c.conventional.type === ConventionalCommitType.DOCS) entryType = ChangelogEntryType.DOCS;
+      else if (commitBumpType === BumpType.MINOR)
+        entryType = ChangelogEntryType.FEATURES;
+      else if (c.conventional.type === ConventionalCommitType.FIX)
+        entryType = ChangelogEntryType.FIXES;
+      else if (c.conventional.type === ConventionalCommitType.DOCS)
+        entryType = ChangelogEntryType.DOCS;
       else entryType = ChangelogEntryType.MISC;
 
       const existingForEntry = toPush.entries[entryType];
@@ -74,7 +94,8 @@ export async function getChangelogUpdateForPackageInfo(opts: GenerateChangelogOp
   }
 
   for (const bump of opts.bumps) {
-    if (processedConventionalForPackageName.has(bump.packageInfo.name)) continue;
+    if (processedConventionalForPackageName.has(bump.packageInfo.name))
+      continue;
 
     out.push(
       new ChangelogUpdate(getFormattedChangelogDate(), bump, {
@@ -83,10 +104,13 @@ export async function getChangelogUpdateForPackageInfo(opts: GenerateChangelogOp
           [
             new GitConventional({
               body: null,
-              breaking: bump.type === BumpType.MAJOR || bump.type === BumpType.EXACT,
+              breaking:
+                bump.type === BumpType.MAJOR || bump.type === BumpType.EXACT,
               footer: null,
               header:
-                bump.type === BumpType.EXACT ? `Version bumped exactly to ${bump.to}` : `Version bump forced for all`,
+                bump.type === BumpType.EXACT
+                  ? `Version bumped exactly to ${bump.to}`
+                  : `Version bump forced for all`,
               mentions: [],
               merge: null,
               notes: [],

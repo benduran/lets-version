@@ -6,7 +6,8 @@ import type { LiteralUnion } from 'type-fest';
 import { fixCWD } from './cwd.js';
 import { gitCurrentSHA } from './git.js';
 import { buildLocalDependencyGraph } from './localDependencyGraph.js';
-import { BumpRecommendation, BumpType, PackageInfo, ReleaseAsPresets } from './types.js';
+import type { PackageInfo } from './types.js';
+import { BumpRecommendation, BumpType, ReleaseAsPresets } from './types.js';
 import { isPackageJSONDependencyKeySupported } from './util.js';
 
 /**
@@ -64,23 +65,17 @@ export async function getBumpRecommendationForPackageInfo(
 
   if (preid) isPrerelease = true;
 
+  let releaseType: 'prerelease' | 'patch' | 'minor' | 'major' = 'major';
+  if (isPrerelease) releaseType = 'prerelease';
+  else if (bumpTypeToUse === BumpType.PATCH) releaseType = 'patch';
+  else if (bumpTypeToUse === BumpType.MINOR) releaseType = 'minor';
+
   const newBump = isExactRelease
     ? releaseAs
-    : semver.inc(
-        packageInfo.version,
-        isPrerelease
-          ? 'prerelease'
-          : bumpTypeToUse === BumpType.PATCH
-            ? 'patch'
-            : bumpTypeToUse === BumpType.MINOR
-              ? 'minor'
-              : 'major',
-        undefined,
-        preid,
-      );
+    : semver.inc(packageInfo.version, releaseType, undefined, preid);
 
   const fromToUse = isPrerelease || releaseAs ? packageInfo.version : from;
-  let to = Boolean(fromToUse) && newBump ? newBump : packageInfo.version;
+  let to = fromToUse && newBump ? newBump : packageInfo.version;
 
   if (uniqify) {
     const sha = await gitCurrentSHA(fixedCWD);
@@ -88,14 +83,20 @@ export async function getBumpRecommendationForPackageInfo(
     to = semver.prerelease(to) ? `${to}.${sha}` : `${to}-${sha}`;
   }
 
-  return new BumpRecommendation(packageInfo, fromToUse, to, bumpTypeToUse, parentBump);
+  return new BumpRecommendation(
+    packageInfo,
+    fromToUse,
+    to,
+    bumpTypeToUse,
+    parentBump,
+  );
 }
 
-export interface SynchronizeBumpsReturnType {
+export type SynchronizeBumpsReturnType = {
   bumps: BumpRecommendation[];
   bumpsByPackageName: Map<string, BumpRecommendation>;
   package: PackageInfo[];
-}
+};
 
 /**
  * Applies bumps to top-level packages, then attempts to recursively
@@ -117,7 +118,9 @@ export async function synchronizeBumps(
   const fixedCWD = fixCWD(cwd);
   const clonedBumpsByPackageName = new Map(bumpsByPackageName.entries());
 
-  const packagesByName = new Map(bumps.map(b => [b.packageInfo.name, b.packageInfo]));
+  const packagesByName = new Map(
+    bumps.map(b => [b.packageInfo.name, b.packageInfo]),
+  );
 
   const depGraph = await buildLocalDependencyGraph(allPackages);
 
@@ -132,7 +135,10 @@ export async function synchronizeBumps(
 
     // we want to fully respect the prerelease or "releaseAs" changeover,
     // or fallback to using the version number that's largest
-    const version = existingTagDoesNotMatch || semver.gt(bump.to, toWrite.version) ? bump.to : toWrite.version;
+    const version =
+      existingTagDoesNotMatch || semver.gt(bump.to, toWrite.version)
+        ? bump.to
+        : toWrite.version;
     bump.packageInfo.version = version;
     bump.packageInfo.pkg.version = version;
 
@@ -140,19 +146,34 @@ export async function synchronizeBumps(
     // package as a dependency and apply at least the same bump as the parent
     // (or defer to whichever existing bump the child has, if it's larger)
 
-    const dependents = depGraph.filter(node => node.deps.some(dep => dep.name === bump.packageInfo.name));
+    const dependents = depGraph.filter(node =>
+      node.deps.some(dep => dep.name === bump.packageInfo.name),
+    );
 
     for (const dependent of dependents) {
       // we now need to update the version of the dep for each dependent,
       // ensuring we keep the correct semver range marker (if it's present)
       for (const dependentPjsonKey of Object.keys(dependent.pkg)) {
-        if (!isPackageJSONDependencyKeySupported(dependentPjsonKey, updatePeer, updateOptional)) continue;
+        if (
+          !isPackageJSONDependencyKeySupported(
+            dependentPjsonKey,
+            updatePeer,
+            updateOptional,
+          )
+        )
+          continue;
 
-        for (const dependentDepName of Object.keys(dependent.pkg[dependentPjsonKey] ?? {})) {
+        const dependencySection = dependent.pkg[dependentPjsonKey] as
+          | Record<string, string>
+          | undefined;
+        if (!dependencySection) continue;
+
+        for (const dependentDepName of Object.keys(dependencySection)) {
           if (dependentDepName !== bump.packageInfo.name) continue;
 
-          // @ts-expect-error - silence tsc because accessors here are safe, as we've already checked for key existence
-          const existingdependentDepSemver = String(dependent.pkg[dependentPjsonKey][dependentDepName]);
+          const existingdependentDepSemver = String(
+            dependencySection[dependentDepName],
+          );
 
           // we add some looseness for monorepos and package managers
           // that allow for prefixes syntaxes
@@ -165,7 +186,9 @@ export async function synchronizeBumps(
           // a protocol range carries its operator after the prefix (`workspace:^`)
           // rather than inside a parseable semver, so translate it instead of
           // leaving the dependency pointing at an unpublishable range
-          const protocolOperator = prefix ? PROTOCOL_RANGE_OPERATORS.get(actualDeclaredSemver.trim()) : undefined;
+          const protocolOperator = prefix
+            ? PROTOCOL_RANGE_OPERATORS.get(actualDeclaredSemver.trim())
+            : undefined;
 
           if (!prefix && !semverDetails) {
             throw new Error(
@@ -178,7 +201,10 @@ export async function synchronizeBumps(
           let operatorTouse = operator;
 
           const useExactVersion =
-            releaseAs === ReleaseAsPresets.ALPHA || releaseAs === ReleaseAsPresets.BETA || preid || saveExact;
+            releaseAs === ReleaseAsPresets.ALPHA ||
+            releaseAs === ReleaseAsPresets.BETA ||
+            preid ||
+            saveExact;
 
           if (useExactVersion) {
             operatorTouse = '';
@@ -194,8 +220,7 @@ export async function synchronizeBumps(
           // only rewrite when the declared range actually resolved to something,
           // either as real semver or as a recognized protocol wildcard
           if (semverDetails || typeof protocolOperator === 'string') {
-            // @ts-expect-error - silence tsc because accessors here are safe, as we've already checked for key existence
-            dependent.pkg[dependentPjsonKey][dependentDepName] = `${operatorTouse}${bump.to}`;
+            dependencySection[dependentDepName] = `${operatorTouse}${bump.to}`;
           }
 
           const existingChildBumpRec = bumpsByPackageName.get(dependent.name);
@@ -210,7 +235,10 @@ export async function synchronizeBumps(
             fixedCWD,
           );
 
-          clonedBumpsByPackageName.set(childBumpRec.packageInfo.name, childBumpRec);
+          clonedBumpsByPackageName.set(
+            childBumpRec.packageInfo.name,
+            childBumpRec,
+          );
           const recursedResults = await synchronizeBumps(
             [childBumpRec],
             clonedBumpsByPackageName,
@@ -235,6 +263,8 @@ export async function synchronizeBumps(
   return {
     bumps: Array.from(clonedBumpsByPackageName.values()),
     bumpsByPackageName: clonedBumpsByPackageName,
-    packages: Array.from(clonedBumpsByPackageName.values()).map(bump => bump.packageInfo),
+    packages: Array.from(clonedBumpsByPackageName.values()).map(
+      bump => bump.packageInfo,
+    ),
   };
 }

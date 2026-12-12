@@ -1,8 +1,8 @@
 import os from 'node:os';
 
 import chalk from 'chalk';
-
-import { DepType, LocalDependencyGraphNode, PackageInfo } from './types.js';
+import type { DepType, PackageInfo } from './types.js';
+import { LocalDependencyGraphNode } from './types.js';
 import { isPackageJSONDependencyKeySupported } from './util.js';
 
 /**
@@ -10,12 +10,20 @@ import { isPackageJSONDependencyKeySupported } from './util.js';
  * and builds a local-only dependency graph
  * representation
  */
+// biome-ignore lint/suspicious/useAwait: Preserve the promise-returning public API.
 export async function buildLocalDependencyGraph(allPackages: PackageInfo[]) {
   const allPackagesByName = new Map(
-    allPackages.map(p => [p.name, new LocalDependencyGraphNode({ ...p, depType: 'self', deps: [] })]),
+    allPackages.map(p => [
+      p.name,
+      new LocalDependencyGraphNode({ ...p, deps: [], depType: 'self' }),
+    ]),
   );
 
-  const makeMagic = (node: LocalDependencyGraphNode, visited: Set<string>, stack: Set<string>) => {
+  const makeMagic = (
+    node: LocalDependencyGraphNode,
+    visited: Set<string>,
+    stack: Set<string>,
+  ) => {
     if (stack.has(node.name)) {
       // Cycle detected
       throw new Error(
@@ -43,8 +51,8 @@ export async function buildLocalDependencyGraph(allPackages: PackageInfo[]) {
         // we have a monorepo-specific dep
         const monorepoDepNode = new LocalDependencyGraphNode({
           ...isMonorepoDep,
-          depType: pjsonKey as DepType,
           deps: [],
+          depType: pjsonKey as DepType,
         });
 
         node.deps.push(monorepoDepNode);

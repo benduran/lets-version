@@ -1,82 +1,13 @@
 {
-  "name": "@better-builds/lets-version",
-  "version": "1.6.5",
-  "description": "A package that reads your conventional commits and git history and recommends (or applies) a SemVer version bump for you",
-  "exports": {
-    ".": {
-      "types": "./dist/lets-version.d.ts",
-      "import": "./dist/lets-version.js"
-    },
-    "./package.json": "./package.json"
-  },
-  "main": "./dist/lets-version.js",
-  "types": "./dist/lets-version.d.ts",
+  "author": "Benjamin Duran <stratodyne@gmail.com>",
   "bin": {
     "lets-version": "./dist/cli.js"
   },
-  "type": "module",
-  "packageManager": "pnpm@12.29.0",
-  "engines": {
-    "node": "^24.15.0 || >=26.0.0"
-  },
-  "files": [
-    "dist/"
-  ],
-  "scripts": {
-    "build": "pnpm run clean && tsc --project ./tsconfig.build.json && node --input-type=module -e \"import { chmodSync } from 'node:fs'; chmodSync('dist/cli.js', 0o755);\"",
-    "clean": "node --input-type=module -e \"import { rmSync } from 'node:fs'; rmSync('dist', { recursive: true, force: true });\"",
-    "lint": "eslint --no-error-on-unmatched-pattern './src/**/*.{tsx,ts,jsx,js,mjs}'",
-    "lint:fix": "pnpm run lint -- --fix",
-    "start": "tsx src/cli.ts",
-    "test": "vitest run",
-    "test:coverage": "vitest run --coverage",
-    "test:watch": "vitest",
-    "test:watch:ui": "vitest --ui",
-    "typecheck": "tsc --project ./tsconfig.json --noEmit",
-    "prepack": "pnpm run build"
-  },
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/benduran/lets-version.git"
-  },
-  "keywords": [
-    "Version",
-    "Bump",
-    "SemVer",
-    "Conventional",
-    "Commits",
-    "Not-Lerna"
-  ],
-  "author": "Benjamin Duran <stratodyne@gmail.com>",
-  "license": "MIT",
   "bugs": {
     "url": "https://github.com/benduran/lets-version/issues"
   },
-  "homepage": "https://github.com/benduran/lets-version#readme",
-  "devDependencies": {
-    "@commitlint/cli": "^19.6.0",
-    "@commitlint/config-conventional": "^19.6.0",
-    "@types/conventional-commits-parser": "^5.0.2",
-    "@types/fs-extra": "^11.0.4",
-    "@types/prompts": "^2.4.9",
-    "@types/semver": "^7.8.0",
-    "@types/semver-utils": "^1.1.3",
-    "@types/yargs": "^17.0.35",
-    "@vitest/coverage-v8": "^3.2.4",
-    "@vitest/ui": "^3.2.4",
-    "eslint": "^9.14.0",
-    "eslint-config-react-yas": "^5.2.2",
-    "fast-glob": "^3.3.3",
-    "husky": "^9.1.7",
-    "tsup": "^8.5.1",
-    "tsx": "^4.23.12",
-    "typescript": "^5.9.2",
-    "vite": "^7.1.7",
-    "vitest": "^3.2.4"
-  },
   "dependencies": {
     "@npmcli/map-workspaces": "^5.0.0",
-    "type-fest": "^5.8.0",
     "app-root-path": "^3.1.0",
     "chalk": "^5.6.2",
     "conventional-commits-parser": "^3.2.4",
@@ -87,7 +18,76 @@
     "prompts": "^2.4.2",
     "semver": "^7.8.5",
     "semver-utils": "^1.1.4",
+    "type-fest": "^5.8.0",
     "yaml": "^2.9.0",
     "yargs": "^18.1.0"
-  }
+  },
+  "description": "A package that reads your conventional commits and git history and recommends (or applies) a SemVer version bump for you",
+  "devDependencies": {
+    "@biomejs/biome": "2.6.11",
+    "@commitlint/cli": "^19.6.0",
+    "@commitlint/config-conventional": "^19.6.0",
+    "@types/conventional-commits-parser": "^5.0.2",
+    "@types/fs-extra": "^11.0.4",
+    "@types/prompts": "^2.4.9",
+    "@types/semver": "^7.8.0",
+    "@types/semver-utils": "^1.1.3",
+    "@types/yargs": "^17.0.35",
+    "@vitest/coverage-v8": "^3.2.4",
+    "@vitest/ui": "^3.2.4",
+    "fast-glob": "^3.3.3",
+    "husky": "^9.1.7",
+    "tsup": "^8.5.1",
+    "tsx": "^4.23.12",
+    "typescript": "^5.9.2",
+    "vite": "^7.1.7",
+    "vitest": "^3.2.4"
+  },
+  "engines": {
+    "node": "^24.15.0 || >=26.0.0"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/lets-version.d.ts",
+      "import": "./dist/lets-version.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist/"
+  ],
+  "homepage": "https://github.com/benduran/lets-version#readme",
+  "keywords": [
+    "Version",
+    "Bump",
+    "SemVer",
+    "Conventional",
+    "Commits",
+    "Not-Lerna"
+  ],
+  "license": "MIT",
+  "main": "./dist/lets-version.js",
+  "name": "@better-builds/lets-version",
+  "packageManager": "pnpm@12.29.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/benduran/lets-version.git"
+  },
+  "scripts": {
+    "build": "pnpm run clean && tsc --project ./tsconfig.build.json && node --input-type=module -e \"import { chmodSync } from 'node:fs'; chmodSync('dist/cli.js', 0o755);\"",
+    "clean": "node --input-type=module -e \"import { rmSync } from 'node:fs'; rmSync('dist', { recursive: true, force: true });\"",
+    "format": "biome check --write .",
+    "lint": "biome check .",
+    "lint:fix": "biome check --write .",
+    "prepack": "pnpm run build",
+    "start": "tsx src/cli.ts",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "test:watch": "vitest",
+    "test:watch:ui": "vitest --ui",
+    "typecheck": "tsc --project ./tsconfig.json --noEmit"
+  },
+  "type": "module",
+  "types": "./dist/lets-version.d.ts",
+  "version": "1.6.5"
 }

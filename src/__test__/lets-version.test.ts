@@ -24,10 +24,19 @@ const readAllPJSONs = async (): Promise<PackageJson[]> => {
   const allPjsons = (
     await Promise.all(
       (
-        await glob(path.join(__dirname, './dummyProjects', 'multiNPM', '**', 'package.json'), {
-          absolute: true,
-          onlyFiles: true,
-        })
+        await glob(
+          path.join(
+            __dirname,
+            './dummyProjects',
+            'multiNPM',
+            '**',
+            'package.json',
+          ),
+          {
+            absolute: true,
+            onlyFiles: true,
+          },
+        )
       )
         .filter(fp => !fp.includes('node_modules'))
         .map(async fp => {
@@ -44,13 +53,31 @@ const readAllPJSONs = async (): Promise<PackageJson[]> => {
 };
 
 describe('lets-version.js tests', () => {
-  const singleNPMProjectPath = path.join(__dirname, './dummyProjects/singleNPM');
+  const singleNPMProjectPath = path.join(
+    __dirname,
+    './dummyProjects/singleNPM',
+  );
   const multiNPMProjectPath = path.join(__dirname, './dummyProjects/multiNPM');
-  const singleYarnProjectPath = path.resolve(__dirname, './dummyProjects/singleYarn');
-  const multiYarnProjectPath = path.resolve(__dirname, './dummyProjects/multiYarn');
-  const singlePNPMProjectPath = path.resolve(__dirname, './dummyProjects/singlePNPM');
-  const multiPNPMProjectPath = path.resolve(__dirname, './dummyProjects/multiPNPM');
-  const versionlessRootProjectPath = path.resolve(__dirname, './dummyProjects/versionlessRoot');
+  const singleYarnProjectPath = path.resolve(
+    __dirname,
+    './dummyProjects/singleYarn',
+  );
+  const multiYarnProjectPath = path.resolve(
+    __dirname,
+    './dummyProjects/multiYarn',
+  );
+  const singlePNPMProjectPath = path.resolve(
+    __dirname,
+    './dummyProjects/singlePNPM',
+  );
+  const multiPNPMProjectPath = path.resolve(
+    __dirname,
+    './dummyProjects/multiPNPM',
+  );
+  const versionlessRootProjectPath = path.resolve(
+    __dirname,
+    './dummyProjects/versionlessRoot',
+  );
 
   it('Should list the only package in a single-package NPM repository', async () => {
     const pjson = await readPJSON(singleNPMProjectPath);
@@ -112,7 +139,9 @@ describe('lets-version.js tests', () => {
   it('Should not recommend a bump for a root package that has no version', async () => {
     // precondition: the root is discovered (listPackages hides roots in a
     // monorepo, so go through getPackages) and it has nothing to bump from
-    const root = (await getPackages(versionlessRootProjectPath)).find(p => p.root);
+    const root = (await getPackages(versionlessRootProjectPath)).find(
+      p => p.root,
+    );
 
     expect(root).toBeDefined();
     expect(root?.version).toBe('');

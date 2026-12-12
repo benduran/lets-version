@@ -1,14 +1,17 @@
 import { spawn } from 'node:child_process';
 
-export interface ExecAsyncOpts {
+export type ExecAsyncOpts = {
   cwd: string;
   stdio: 'inherit' | 'ignore' | 'pipe';
   verbose?: boolean;
-}
+};
 
 export function exec(
   command: string,
-  { verbose = process.env.LETS_VERSION_VERBOSE === 'true' || false, ...opts }: ExecAsyncOpts,
+  {
+    verbose = process.env.LETS_VERSION_VERBOSE === 'true' || false,
+    ...opts
+  }: ExecAsyncOpts,
 ) {
   if (verbose) console.info('Executing', command, 'in', opts.cwd);
 

@@ -1,6 +1,11 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 
-import { ChangelogEntryType, ChangelogUpdateEntry, ConventionalCommitType, GitConventional } from '../types.js';
+import {
+  ChangelogEntryType,
+  ChangelogUpdateEntry,
+  ConventionalCommitType,
+  GitConventional,
+} from '../types.js';
 
 describe('changelog entry tests', () => {
   let sampleLines: GitConventional[] = [];
@@ -8,29 +13,33 @@ describe('changelog entry tests', () => {
   beforeEach(() => {
     sampleLines = [
       new GitConventional({
+        author: 'author',
         body: 'body',
+        breaking: false,
+        email: 'email',
         footer: 'footer',
         header: 'header',
-        type: ConventionalCommitType.TEST,
-        scope: 'scope',
+        mentions: ['mention'],
         merge: 'merge',
-        notes: [{ title: 'title', text: 'text' }],
+        notes: [{ text: 'text', title: 'title' }],
         references: ['references'],
         revert: null,
-        subject: 'subject',
+        scope: 'scope',
         sha: 'sha',
-        breaking: false,
-        mentions: ['mention'],
-        author: 'author',
-        email: 'email',
+        subject: 'subject',
+        type: ConventionalCommitType.TEST,
       }),
     ];
   });
 
-  const customFormatter = (line: GitConventional) => `- **${line.scope}** ${line.author} ${line.subject} (${line.sha})`;
+  const customFormatter = (line: GitConventional) =>
+    `- **${line.scope}** ${line.author} ${line.subject} (${line.sha})`;
 
   it('should use the default formatter', () => {
-    const result = new ChangelogUpdateEntry(ChangelogEntryType.FEATURES, sampleLines);
+    const result = new ChangelogUpdateEntry(
+      ChangelogEntryType.FEATURES,
+      sampleLines,
+    );
     expect(result.toString()).toBe('### ✨ Features ✨\n\n- header (sha)');
   });
 
@@ -58,7 +67,13 @@ describe('changelog entry tests', () => {
   });
 
   it('should use the custom formatter', () => {
-    const result = new ChangelogUpdateEntry(ChangelogEntryType.FEATURES, sampleLines, customFormatter);
-    expect(result.toString()).toBe('### ✨ Features ✨\n\n- **scope** author subject (sha)');
+    const result = new ChangelogUpdateEntry(
+      ChangelogEntryType.FEATURES,
+      sampleLines,
+      customFormatter,
+    );
+    expect(result.toString()).toBe(
+      '### ✨ Features ✨\n\n- **scope** author subject (sha)',
+    );
   });
 });

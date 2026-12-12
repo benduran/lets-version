@@ -18,7 +18,11 @@ describe('git.js tests', () => {
 
     await fs.writeFile(
       path.join(cwd, 'package.json'),
-      JSON.stringify({ name: 'offline', packageManager: 'bun@1.3.14', version: '1.0.0' }, null, 2),
+      JSON.stringify(
+        { name: 'offline', packageManager: 'bun@1.3.14', version: '1.0.0' },
+        null,
+        2,
+      ),
     );
 
     const opts = { cwd, stdio: 'pipe' } as const;
@@ -39,13 +43,19 @@ describe('git.js tests', () => {
   it('Should not contact the remote when noFetchTags is set', async () => {
     const packages = await getPackages(cwd);
 
-    await expect(getLastKnownPublishTagInfoForAllPackages(packages, true, cwd)).resolves.toBeDefined();
+    await expect(
+      getLastKnownPublishTagInfoForAllPackages(packages, true, cwd),
+    ).resolves.toBeDefined();
   });
 
   it('Should still resolve local tags when noFetchTags is set', async () => {
     const packages = await getPackages(cwd);
 
-    const [info] = await getLastKnownPublishTagInfoForAllPackages(packages, true, cwd);
+    const [info] = await getLastKnownPublishTagInfoForAllPackages(
+      packages,
+      true,
+      cwd,
+    );
 
     expect(info?.packageName).toBe('offline');
     expect(info?.tag).toBe('offline@1.0.0');

@@ -1,25 +1,34 @@
-/* eslint-disable @typescript-eslint/no-unused-vars */
+import { execSync } from 'node:child_process';
+import os from 'node:os';
+import path from 'node:path';
 import appRootPath from 'app-root-path';
-import { execSync } from 'child_process';
 import fs from 'fs-extra';
-import os from 'os';
-import path from 'path';
 import prompts from 'prompts';
 import semver from 'semver';
 import type { LiteralUnion } from 'type-fest';
 
-import { getChangelogUpdateForPackageInfo, getFormattedChangelogDate } from './changelog.js';
+import {
+  getChangelogUpdateForPackageInfo,
+  getFormattedChangelogDate,
+} from './changelog.js';
 import { fixCWD } from './cwd.js';
-import { getBumpRecommendationForPackageInfo, synchronizeBumps } from './dependencies.js';
+import {
+  getBumpRecommendationForPackageInfo,
+  synchronizeBumps,
+} from './dependencies.js';
 import { getPackageManager } from './getPackageManager.js';
-import { filterPackagesByNames, getAllPackagesChangedBasedOnFilesModified, getPackages } from './getPackages.js';
+import {
+  filterPackagesByNames,
+  getAllPackagesChangedBasedOnFilesModified,
+  getPackages,
+} from './getPackages.js';
+import type { GitCommitsSinceOpts } from './git.js';
 import {
   formatVersionTagForPackage,
   getAllFilesChangedSinceBranch,
   getAllFilesChangedSinceTagInfos,
   getLastKnownPublishTagInfoForAllPackages,
   gitCommit,
-  GitCommitsSinceOpts,
   gitConventionalForAllPackages,
   gitPush,
   gitPushTags,
@@ -28,51 +37,61 @@ import {
 } from './git.js';
 import { buildLocalDependencyGraph } from './localDependencyGraph.js';
 import { conventionalCommitToBumpType } from './parser.js';
+import type { ChangelogConfig, LetsVersionConfig } from './readUserConfig.js';
 import {
-  ChangelogConfig,
   defineLetsVersionConfig,
-  LetsVersionConfig,
   readLetsVersionConfig,
 } from './readUserConfig.js';
-import {
+import type {
   BumpRecommendation,
+  GitCommitWithConventionalAndPackageInfo,
+  PublishTagInfo,
+} from './types.js';
+import {
   BumpType,
   BumpTypeToString,
   ChangelogAggregateUpdate,
   ChangelogEntryType,
   ChangelogUpdate,
   ChangelogUpdateEntry,
-  GitCommitWithConventionalAndPackageInfo,
   GitConventional,
   PackageInfo,
-  PublishTagInfo,
   ReleaseAsPresets,
 } from './types.js';
 import { writePackageJSON } from './writePackageJSON.js';
 
-export { defineLetsVersionConfig };
-export { ChangelogUpdate, GitConventional, ReleaseAsPresets };
-
 export type { ChangelogConfig, LetsVersionConfig };
+export {
+  ChangelogUpdate,
+  defineLetsVersionConfig,
+  GitConventional,
+  ReleaseAsPresets,
+};
 
-export interface AllCommandsBaseOpts {
+export type AllCommandsBaseOpts = {
   cwd?: string;
-}
+};
 
 /**
  * Returns all detected packages for this repository
  */
-export async function listPackages(opts: AllCommandsBaseOpts): Promise<PackageInfo[]> {
+export async function listPackages(
+  opts: AllCommandsBaseOpts,
+): Promise<PackageInfo[]> {
   const fixedCWD = fixCWD(opts?.cwd || appRootPath.toString());
 
-  return filterPackagesByNames(await getPackages(fixedCWD), undefined, fixedCWD);
+  return filterPackagesByNames(
+    await getPackages(fixedCWD),
+    undefined,
+    fixedCWD,
+  );
 }
 
-export interface GetLastVersionTagsByPackageNameOpts {
+export type GetLastVersionTagsByPackageNameOpts = {
   cwd?: string;
   names?: string[];
   noFetchTags?: boolean;
-}
+};
 
 /**
  * Given an optional array of package names, reads the latest
@@ -81,45 +100,81 @@ export interface GetLastVersionTagsByPackageNameOpts {
 export async function getLastVersionTagsByPackageName(
   opts?: GetLastVersionTagsByPackageNameOpts,
 ): Promise<PublishTagInfo[]> {
-  const { names, noFetchTags = false, cwd = appRootPath.toString() } = opts ?? {};
+  const {
+    names,
+    noFetchTags = false,
+    cwd = appRootPath.toString(),
+  } = opts ?? {};
   const fixedCWD = fixCWD(cwd);
 
-  const filteredPackages = await filterPackagesByNames(await getPackages(fixedCWD), names, fixedCWD);
+  const filteredPackages = await filterPackagesByNames(
+    await getPackages(fixedCWD),
+    names,
+    fixedCWD,
+  );
 
   if (!filteredPackages) return [];
 
-  return getLastKnownPublishTagInfoForAllPackages(filteredPackages, noFetchTags, fixedCWD);
+  return getLastKnownPublishTagInfoForAllPackages(
+    filteredPackages,
+    noFetchTags,
+    fixedCWD,
+  );
 }
 
 /**
  * Gets a list of all files that have changed since the last publish for a specific package or set of packages.
  * If no results are returned, it likely means that there was not a previous version tag detected in git.
  */
-export async function getChangedFilesSinceBump(opts?: GetLastVersionTagsByPackageNameOpts): Promise<string[]> {
-  const { names, noFetchTags = false, cwd = appRootPath.toString() } = opts ?? {};
+export async function getChangedFilesSinceBump(
+  opts?: GetLastVersionTagsByPackageNameOpts,
+): Promise<string[]> {
+  const {
+    names,
+    noFetchTags = false,
+    cwd = appRootPath.toString(),
+  } = opts ?? {};
   const fixedCWD = fixCWD(cwd);
-  const filteredPackages = await filterPackagesByNames(await getPackages(fixedCWD), names, fixedCWD);
+  const filteredPackages = await filterPackagesByNames(
+    await getPackages(fixedCWD),
+    names,
+    fixedCWD,
+  );
 
   if (!filteredPackages) return [];
 
-  const tagResults = await getLastKnownPublishTagInfoForAllPackages(filteredPackages, noFetchTags, fixedCWD);
+  const tagResults = await getLastKnownPublishTagInfoForAllPackages(
+    filteredPackages,
+    noFetchTags,
+    fixedCWD,
+  );
 
-  return getAllFilesChangedSinceTagInfos(filteredPackages, tagResults, fixedCWD);
+  return getAllFilesChangedSinceTagInfos(
+    filteredPackages,
+    tagResults,
+    fixedCWD,
+  );
 }
 
-export interface GetChangedFilesSinceBranchOpts {
+export type GetChangedFilesSinceBranchOpts = {
   cwd?: string;
   names?: string[];
   branch?: string;
-}
+};
 
 /**
  * Gets a list of all files that have changed since the current branch was created.
  */
-export async function getChangedFilesSinceBranch(opts?: GetChangedFilesSinceBranchOpts): Promise<string[]> {
+export async function getChangedFilesSinceBranch(
+  opts?: GetChangedFilesSinceBranchOpts,
+): Promise<string[]> {
   const { names, cwd = appRootPath.toString(), branch = 'main' } = opts ?? {};
   const fixedCWD = fixCWD(cwd);
-  const filteredPackages = await filterPackagesByNames(await getPackages(fixedCWD), names, fixedCWD);
+  const filteredPackages = await filterPackagesByNames(
+    await getPackages(fixedCWD),
+    names,
+    fixedCWD,
+  );
 
   if (!filteredPackages) return [];
 
@@ -130,53 +185,94 @@ export async function getChangedFilesSinceBranch(opts?: GetChangedFilesSinceBran
  * Gets a list of all packages that have changed since the last publish for a specific package or set of packages.
  * If no results are returned, it likely means that there was not a previous version tag detected in git.
  */
-export async function getChangedPackagesSinceBump(opts?: GetLastVersionTagsByPackageNameOpts): Promise<PackageInfo[]> {
-  const { names, noFetchTags = false, cwd = appRootPath.toString() } = opts ?? {};
+export async function getChangedPackagesSinceBump(
+  opts?: GetLastVersionTagsByPackageNameOpts,
+): Promise<PackageInfo[]> {
+  const {
+    names,
+    noFetchTags = false,
+    cwd = appRootPath.toString(),
+  } = opts ?? {};
   const fixedCWD = fixCWD(cwd);
 
   const allPackages = await getPackages(fixedCWD);
   const rootPackage = allPackages.find(p => p.root);
-  const filteredPackages = await filterPackagesByNames(allPackages, names, fixedCWD);
+  const filteredPackages = await filterPackagesByNames(
+    allPackages,
+    names,
+    fixedCWD,
+  );
 
-  if (!filteredPackages.length) return [];
+  if (filteredPackages.length === 0) return [];
 
-  const tagInfos = await getLastKnownPublishTagInfoForAllPackages(filteredPackages, noFetchTags, fixedCWD);
-  const changedFiles = await getAllFilesChangedSinceTagInfos(filteredPackages, tagInfos, fixedCWD);
+  const tagInfos = await getLastKnownPublishTagInfoForAllPackages(
+    filteredPackages,
+    noFetchTags,
+    fixedCWD,
+  );
+  const changedFiles = await getAllFilesChangedSinceTagInfos(
+    filteredPackages,
+    tagInfos,
+    fixedCWD,
+  );
 
   /** @type {PackageInfo[]} */
   const allPackagesFilteredPlusRoot = [...filteredPackages];
   if (rootPackage) allPackagesFilteredPlusRoot.push(rootPackage);
 
-  const deduped = Array.from(new Map(allPackagesFilteredPlusRoot.map(p => [p.name, p])).values());
+  const deduped = Array.from(
+    new Map(allPackagesFilteredPlusRoot.map(p => [p.name, p])).values(),
+  );
 
-  return getAllPackagesChangedBasedOnFilesModified(changedFiles, deduped, fixedCWD);
+  return getAllPackagesChangedBasedOnFilesModified(
+    changedFiles,
+    deduped,
+    fixedCWD,
+  );
 }
 
 /**
  * Gets a list of all packages that have changed since the current branch was created.
  */
-export async function getChangedPackagesSinceBranch(opts?: GetChangedFilesSinceBranchOpts): Promise<PackageInfo[]> {
+export async function getChangedPackagesSinceBranch(
+  opts?: GetChangedFilesSinceBranchOpts,
+): Promise<PackageInfo[]> {
   const { names, cwd = appRootPath.toString(), branch = 'main' } = opts ?? {};
   const fixedCWD = fixCWD(cwd);
 
   const allPackages = await getPackages(fixedCWD);
   const rootPackage = allPackages.find(p => p.root);
-  const filteredPackages = await filterPackagesByNames(allPackages, names, fixedCWD);
+  const filteredPackages = await filterPackagesByNames(
+    allPackages,
+    names,
+    fixedCWD,
+  );
 
-  if (!filteredPackages.length) return [];
+  if (filteredPackages.length === 0) return [];
 
-  const changedFiles = await getAllFilesChangedSinceBranch(filteredPackages, branch, fixedCWD);
+  const changedFiles = await getAllFilesChangedSinceBranch(
+    filteredPackages,
+    branch,
+    fixedCWD,
+  );
 
   /** @type {PackageInfo[]} */
   const allPackagesFilteredPlusRoot = [...filteredPackages];
   if (rootPackage) allPackagesFilteredPlusRoot.push(rootPackage);
 
-  const deduped = Array.from(new Map(allPackagesFilteredPlusRoot.map(p => [p.name, p])).values());
+  const deduped = Array.from(
+    new Map(allPackagesFilteredPlusRoot.map(p => [p.name, p])).values(),
+  );
 
-  return getAllPackagesChangedBasedOnFilesModified(changedFiles, deduped, fixedCWD);
+  return getAllPackagesChangedBasedOnFilesModified(
+    changedFiles,
+    deduped,
+    fixedCWD,
+  );
 }
 
-export interface GetConventionalCommitsByPackageOpts extends Pick<GitCommitsSinceOpts, 'commitDateFormat'> {
+export interface GetConventionalCommitsByPackageOpts
+  extends Pick<GitCommitsSinceOpts, 'commitDateFormat'> {
   cwd?: string;
   names?: string[];
   noFetchTags?: boolean;
@@ -190,30 +286,41 @@ export interface GetConventionalCommitsByPackageOpts extends Pick<GitCommitsSinc
 export async function getConventionalCommitsByPackage(
   opts?: GetConventionalCommitsByPackageOpts,
 ): Promise<GitCommitWithConventionalAndPackageInfo[]> {
-  const { commitDateFormat, cwd = appRootPath.toString(), names, noFetchAll = false, noFetchTags = false } = opts ?? {};
+  const {
+    commitDateFormat,
+    cwd = appRootPath.toString(),
+    names,
+    noFetchAll = false,
+    noFetchTags = false,
+  } = opts ?? {};
   const fixedCWD = fixCWD(cwd);
 
-  const filteredPackages = await filterPackagesByNames(await getPackages(fixedCWD), names, fixedCWD);
+  const filteredPackages = await filterPackagesByNames(
+    await getPackages(fixedCWD),
+    names,
+    fixedCWD,
+  );
 
-  if (!filteredPackages.length) return [];
+  if (filteredPackages.length === 0) return [];
 
   return gitConventionalForAllPackages({
     commitDateFormat,
     cwd: fixedCWD,
-    packageInfos: filteredPackages,
     noFetchAll,
     noFetchTags,
+    packageInfos: filteredPackages,
   });
 }
 
-export interface GetRecommendedBumpsByPackageReturnType {
+export type GetRecommendedBumpsByPackageReturnType = {
   bumps: BumpRecommendation[];
   bumpsByPackageName: Map<string, BumpRecommendation>;
   packages: PackageInfo[];
   conventional: GitCommitWithConventionalAndPackageInfo[];
-}
+};
 
-export interface GetRecommendedBumpsByPackageOpts extends Pick<GitCommitsSinceOpts, 'commitDateFormat'> {
+export interface GetRecommendedBumpsByPackageOpts
+  extends Pick<GitCommitsSinceOpts, 'commitDateFormat'> {
   names?: string[];
   releaseAs?: LiteralUnion<ReleaseAsPresets, string>;
   preid?: string;
@@ -258,12 +365,18 @@ export async function getRecommendedBumpsByPackage(
   const versionedPackages = allPackages.filter(p => Boolean(p.version));
 
   for (const { name } of allPackages.filter(p => !p.version)) {
-    console.warn(`Skipping ${name} because its package.json has no "version" to bump`);
+    console.warn(
+      `Skipping ${name} because its package.json has no "version" to bump`,
+    );
   }
 
-  const filteredPackages = await filterPackagesByNames(versionedPackages, names, fixedCWD);
+  const filteredPackages = await filterPackagesByNames(
+    versionedPackages,
+    names,
+    fixedCWD,
+  );
 
-  if (!filteredPackages.length)
+  if (filteredPackages.length === 0)
     return {
       bumps: [],
       bumpsByPackageName: new Map(),
@@ -274,16 +387,19 @@ export async function getRecommendedBumpsByPackage(
   const conventional = await gitConventionalForAllPackages({
     commitDateFormat,
     cwd: fixedCWD,
-    packageInfos: filteredPackages,
     noFetchAll,
     noFetchTags,
+    packageInfos: filteredPackages,
   });
 
   const tagsForPackagesMap = new Map(
-    (await getLastKnownPublishTagInfoForAllPackages(filteredPackages, noFetchTags, fixedCWD)).map(t => [
-      t.packageName,
-      t,
-    ]),
+    (
+      await getLastKnownPublishTagInfoForAllPackages(
+        filteredPackages,
+        noFetchTags,
+        fixedCWD,
+      )
+    ).map(t => [t.packageName, t]),
   );
 
   // we need to gather the commit types per-package, then pick the "greatest" or "most disruptive" one
@@ -344,7 +460,7 @@ export async function getRecommendedBumpsByPackage(
     }
   }
 
-  const updatedOpts = { ...opts, preid, isExactRelease, releaseAs };
+  const updatedOpts = { ...opts, isExactRelease, preid, releaseAs };
   const synchronizedBumps = await getSynchronizedBumpsByPackage(
     updatedOpts,
     bumpTypeByPackageName,
@@ -359,7 +475,7 @@ export async function getSynchronizedBumpsByPackage(
   bumpTypeByPackageName: Map<string, BumpType>,
   allPackages: PackageInfo[],
   tagsForPackagesMap: Map<string, PublishTagInfo>,
-  isExactRelease: boolean = false,
+  isExactRelease = false,
 ) {
   const {
     uniqify = false,
@@ -374,8 +490,14 @@ export async function getSynchronizedBumpsByPackage(
   } = opts ?? {};
   const fixedCWD = fixCWD(cwd);
 
-  const filteredPackages = await filterPackagesByNames(allPackages, names, fixedCWD);
-  const filteredPackagesByName = new Map(filteredPackages.map(p => [p.name, p]));
+  const filteredPackages = await filterPackagesByNames(
+    allPackages,
+    names,
+    fixedCWD,
+  );
+  const filteredPackagesByName = new Map(
+    filteredPackages.map(p => [p.name, p]),
+  );
 
   if (force) {
     for (const packageInfo of filteredPackages) {
@@ -410,12 +532,17 @@ export async function getSynchronizedBumpsByPackage(
   for (const [packageName, bumpType] of bumpTypeByPackageName.entries()) {
     const packageInfo = filteredPackagesByName.get(packageName);
     if (!packageInfo) {
-      throw new Error(`No package info for ${packageName} was loaded in memory. Unable to get recommended bump.`);
+      throw new Error(
+        `No package info for ${packageName} was loaded in memory. Unable to get recommended bump.`,
+      );
     }
     const tagInfo = tagsForPackagesMap.get(packageName);
 
     // preids take precedence above all
-    const from = force || preid || isExactRelease || tagInfo?.sha ? packageInfo.version : null;
+    const from =
+      force || preid || isExactRelease || tagInfo?.sha
+        ? packageInfo.version
+        : null;
 
     bumps.push(
       await getBumpRecommendationForPackageInfo(
@@ -447,7 +574,7 @@ export async function getSynchronizedBumpsByPackage(
   return { ...synchronized };
 }
 
-export interface ApplyRecommendedBumpsByPackageOpts {
+export type ApplyRecommendedBumpsByPackageOpts = {
   commitDateFormat?: string;
   names?: string[];
   releaseAs?: LiteralUnion<ReleaseAsPresets, string>;
@@ -469,7 +596,7 @@ export interface ApplyRecommendedBumpsByPackageOpts {
   cwd?: string;
   allowUncommitted?: boolean;
   customConfig?: LetsVersionConfig;
-}
+};
 
 /**
  * Given an optional list of package names, parses the git history
@@ -505,7 +632,8 @@ export async function applyRecommendedBumpsByPackage(
   } = opts ?? {};
   const fixedCWD = fixCWD(cwd);
 
-  const customConfig = customConfigOverride ?? (await readLetsVersionConfig(fixedCWD));
+  const customConfig =
+    customConfigOverride ?? (await readLetsVersionConfig(fixedCWD));
 
   let yes = opts?.yes || false;
 
@@ -516,35 +644,42 @@ export async function applyRecommendedBumpsByPackage(
       'You supplied --no-commit but not --no-push. This will set --no-push to true to avoid pushing uncommitted changes',
     );
 
-  const workingDirUnclean = !allowUncommitted && (await gitWorkdirUnclean(fixedCWD));
+  const workingDirUnclean =
+    !allowUncommitted && (await gitWorkdirUnclean(fixedCWD));
 
   if (workingDirUnclean) {
-    console.warn('Unable to apply version bumps because', fixedCWD, 'has uncommitted changes');
+    console.warn(
+      'Unable to apply version bumps because',
+      fixedCWD,
+      'has uncommitted changes',
+    );
     return null;
   }
 
   const allPackages = await getPackages(fixedCWD);
 
-  if (!allPackages.length) return null;
+  if (allPackages.length === 0) return null;
 
   const synchronized = await getRecommendedBumpsByPackage({
     cwd: fixedCWD,
-    names,
-    releaseAs,
-    preid,
-    uniqify,
-    saveExact,
     force,
+    names,
     noFetchAll,
     noFetchTags,
-    updatePeer,
+    preid,
+    releaseAs,
+    saveExact,
+    uniqify,
     updateOptional,
+    updatePeer,
   });
 
   const { bumpsByPackageName: presyncBumpsByPackageName } = synchronized;
 
-  if (!synchronized.bumps.length) {
-    console.warn('Unable to apply version bumps because no packages need bumping.');
+  if (synchronized.bumps.length === 0) {
+    console.warn(
+      'Unable to apply version bumps because no packages need bumping.',
+    );
     return null;
   }
 
@@ -578,15 +713,19 @@ export async function applyRecommendedBumpsByPackage(
   }
 
   // don't want to print the operations message twice, so we track whether a user needed to confirm something
-  if (!requireUserConfirmation) console.info(`Will perform the following updates:${os.EOL}${os.EOL}${message}`);
+  if (!requireUserConfirmation)
+    console.info(
+      `Will perform the following updates:${os.EOL}${os.EOL}${message}`,
+    );
 
   // flush package.json updates out to disk
   await Promise.all(
-    synchronized.bumps.map(async b => {
+    synchronized.bumps.map(b => {
       if (dryRun) {
-        return console.info(
+        console.info(
           `Will write package.json updates for ${b.packageInfo.name} to ${b.packageInfo.packageJSONPath}`,
         );
+        return;
       }
       return writePackageJSON(b.packageInfo.pkg, b.packageInfo.packageJSONPath);
     }),
@@ -612,7 +751,7 @@ export async function applyRecommendedBumpsByPackage(
         try {
           execSync(`${pm} install`, { cwd: fixedCWD, stdio: 'inherit' });
           didSyncLockFiles = true;
-        } catch (error) {
+        } catch (_error) {
           didSyncLockFiles = false;
         }
       };
@@ -620,7 +759,9 @@ export async function applyRecommendedBumpsByPackage(
       syncLockfiles();
 
       if (!didSyncLockFiles) {
-        console.error('Failed to synchronize lock files. Aborting remaining operations');
+        console.error(
+          'Failed to synchronize lock files. Aborting remaining operations',
+        );
         process.exit(1);
       }
     }
@@ -632,8 +773,8 @@ export async function applyRecommendedBumpsByPackage(
     // because they're being bumped as the result of dep tree updates.
     // we need to apply some additional changelogs if that's the casue
     const changelogInfo = await getChangelogUpdateForPackageInfo({
-      commits: synchronized.conventional,
       bumps: synchronized.bumps,
+      commits: synchronized.conventional,
       lineFormatter: customConfig?.changelog?.changelogLineFormatter,
     });
 
@@ -672,18 +813,25 @@ export async function applyRecommendedBumpsByPackage(
 
         try {
           existingChangelog = await fs.readFile(c.changelogPath, 'utf-8');
-        } catch (error) {
+        } catch (_error) {
           /* file doesn't exist */
         }
         const changelogUpdates =
-          customConfig?.changelog?.changeLogEntryFormatter?.(c, changelogInfo) ??
-          `${c.toString()}${os.EOL}---${os.EOL}${os.EOL}`;
+          customConfig?.changelog?.changeLogEntryFormatter?.(
+            c,
+            changelogInfo,
+          ) ?? `${c.toString()}${os.EOL}---${os.EOL}${os.EOL}`;
 
         if (dryRun) {
           console.info(
             `Will write the following changelog update to ${c.changelogPath}:${os.EOL}${os.EOL}${changelogUpdates}`,
           );
-        } else await fs.writeFile(c.changelogPath, `${changelogUpdates}${existingChangelog}`, 'utf-8');
+        } else
+          await fs.writeFile(
+            c.changelogPath,
+            `${changelogUpdates}${existingChangelog}`,
+            'utf-8',
+          );
       }),
     );
 
@@ -693,16 +841,25 @@ export async function applyRecommendedBumpsByPackage(
       // as the root package, do nothing
 
       const continueWithRollupChangelog =
-        (synchronized.packages.length === 1 && !synchronized.packages[0]?.root) || synchronized.packages.length > 1;
+        (synchronized.packages.length === 1 &&
+          !synchronized.packages[0]?.root) ||
+        synchronized.packages.length > 1;
 
       if (continueWithRollupChangelog) {
-        const changelogUpdates = new ChangelogAggregateUpdate(fixedCWD, getFormattedChangelogDate(), changelogInfo);
+        const changelogUpdates = new ChangelogAggregateUpdate(
+          fixedCWD,
+          getFormattedChangelogDate(),
+          changelogInfo,
+        );
         if (!dryRun) await fs.ensureFile(changelogUpdates.changelogPath);
 
         let existingChangelog = '';
         try {
-          existingChangelog = await fs.readFile(changelogUpdates.changelogPath, 'utf-8');
-        } catch (error) {
+          existingChangelog = await fs.readFile(
+            changelogUpdates.changelogPath,
+            'utf-8',
+          );
+        } catch (_error) {
           /* no-op */
         }
 
@@ -717,7 +874,11 @@ export async function applyRecommendedBumpsByPackage(
             }`,
           );
         } else if (updatesToWrite) {
-          await fs.writeFile(changelogUpdates.changelogPath, `${updatesToWrite}${existingChangelog}`, 'utf-8');
+          await fs.writeFile(
+            changelogUpdates.changelogPath,
+            `${updatesToWrite}${existingChangelog}`,
+            'utf-8',
+          );
         }
       }
     }
@@ -726,7 +887,9 @@ export async function applyRecommendedBumpsByPackage(
   // commit the stuffs
   if (!noCommit) {
     const header = 'Version Bump';
-    const body = synchronized.bumps.map(b => `${b.packageInfo.name}@${b.to}`).join(os.EOL);
+    const body = synchronized.bumps
+      .map(b => `${b.packageInfo.name}@${b.to}`)
+      .join(os.EOL);
     if (dryRun) {
       console.info(
         `~~~~~${os.EOL}Will create a git commit with the following message:${os.EOL}${os.EOL}${header}${os.EOL}${os.EOL}${body}${os.EOL}~~~~~`,
@@ -755,11 +918,15 @@ export async function applyRecommendedBumpsByPackage(
 
   if (!noPush) {
     // push to upstream
-    if (dryRun) console.info(`Will git push --no-verify all changes made during the version bump operation`);
+    if (dryRun)
+      console.info(
+        `Will git push --no-verify all changes made during the version bump operation`,
+      );
     else await gitPush(fixedCWD);
 
-    if (dryRun) console.info(`Will push the following git tags: ${tagsToPush.join(' ')}`);
-    else if (tagsToPush.length) await gitPushTags(tagsToPush, fixedCWD);
+    if (dryRun)
+      console.info(`Will push the following git tags: ${tagsToPush.join(' ')}`);
+    else if (tagsToPush.length > 0) await gitPushTags(tagsToPush, fixedCWD);
   }
 
   return synchronized;

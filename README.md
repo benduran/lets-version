@@ -492,8 +492,8 @@ Parses commits since last publish for a specific package or set of packages and 
   - `opts?.names?: string[]` - Defaults to `[]`
   - `opts?.cwd?: string` - Defaults to `appRootPath.toString()`
 
-
 ### `getRecommendedBumpsByPackage()`
+
 Given an optional list of package names, parses the git history since the last bump operation and suggests a bump.
 NOTE: It is possible for your bump recommendation to not change. If this is the case, this means that your particular package has never had a version bump by the lets-version library.
 
@@ -554,7 +554,7 @@ Gets a list of all packages that have changed since the current branch was creat
 
 ### Advanced configuration
 
-The `lets-version` library supports some additional configurations, which can be enabled and customized by creating a `letsVersion.config.mjs` config file in the root of your repository. Please take note of the **.mjs** extension. If you would like TypeScript type assistance support, you can use the provided `defineLetsVersionConfig(config)` function for this, which is a simple pass-through function. The available options are listed below, all of which are *optional*:
+The `lets-version` library supports some additional configurations, which can be enabled and customized by creating a `letsVersion.config.mjs` config file in the root of your repository. Please take note of the **.mjs** extension. If you would like TypeScript type assistance support, you can use the provided `defineLetsVersionConfig(config)` function for this, which is a simple pass-through function. The available options are listed below, all of which are _optional_:
 
 ```javascript
 import { defineLetsVersionConfig } from '@better-builds/lets-version';
@@ -575,11 +575,11 @@ export default defineLetsVersionConfig({
     },
 
     /**
-    * A custom formatter that will take in a single commit line and return a formatted string.
-    *
-    * @param {GitConventional} line - The individual line to format
-    * @returns {string | null} The formatted line or null if you want to ignore the line
-    */
+     * A custom formatter that will take in a single commit line and return a formatted string.
+     *
+     * @param {GitConventional} line - The individual line to format
+     * @returns {string | null} The formatted line or null if you want to ignore the line
+     */
     changelogLineFormatter(conventional) {
       // conventional is an instance of the `GitConventional` class
 
@@ -587,15 +587,15 @@ export default defineLetsVersionConfig({
     },
 
     /**
-    * A custom formatter that will take in an instance of the ChangelogAggregateUpdate,
-    * which contains all of the updates and subsequent individual lines for the commit.
-    *
-    * If the output of this function is a string, this will cause an aggregated
-    * changelog to get written.
-    * @param {ChangelogAggregateUpdate} aggregatedUpdate
-    *
-    * @returns {string | null} String contents to be written, or null if you want nothing to be written
-    */
+     * A custom formatter that will take in an instance of the ChangelogAggregateUpdate,
+     * which contains all of the updates and subsequent individual lines for the commit.
+     *
+     * If the output of this function is a string, this will cause an aggregated
+     * changelog to get written.
+     * @param {ChangelogAggregateUpdate} aggregatedUpdate
+     *
+     * @returns {string | null} String contents to be written, or null if you want nothing to be written
+     */
     changeLogRollupFormatter(aggregatedUpdate) {
       // aggregatedUpdate is an instance of the `ChangelogAggregateUpdate` class
 

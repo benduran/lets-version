@@ -1,18 +1,22 @@
+import path from 'node:path';
 import fs from 'fs-extra';
-import path from 'path';
 import type { PackageJson } from 'type-fest';
 
-import type { ChangeLogEntryFormatter, ChangeLogLineFormatter, ChangeLogRollupFormatter } from './types.js';
+import type {
+  ChangeLogEntryFormatter,
+  ChangeLogLineFormatter,
+  ChangeLogRollupFormatter,
+} from './types.js';
 
-export interface ChangelogConfig {
+export type ChangelogConfig = {
   changeLogEntryFormatter?: ChangeLogEntryFormatter;
   changelogLineFormatter?: ChangeLogLineFormatter;
   changeLogRollupFormatter?: ChangeLogRollupFormatter;
-}
+};
 
-export interface LetsVersionConfig {
+export type LetsVersionConfig = {
   changelog?: ChangelogConfig;
-}
+};
 
 /**
  * Utility function that returns an array of all paths
@@ -23,7 +27,7 @@ function getAllFoldersUpToRoot(cwd: string): string[] {
 
   let buffer = '';
   for (const char of cwd) {
-    if (char === path.sep) out.push(buffer.length ? buffer : path.sep);
+    if (char === path.sep) out.push(buffer.length > 0 ? buffer : path.sep);
 
     buffer += char;
   }
@@ -37,7 +41,9 @@ function getAllFoldersUpToRoot(cwd: string): string[] {
  * Attempts to read the nearest turboTools.config.js file (if it exists)
  * and returns its contents
  */
-export async function readLetsVersionConfig(cwd: string): Promise<LetsVersionConfig | null> {
+export async function readLetsVersionConfig(
+  cwd: string,
+): Promise<LetsVersionConfig | null> {
   const getLetsVersionConfigFilePath = (prefix: string): string => {
     if (prefix.endsWith(path.sep)) return `${prefix}letsVersion.config.mjs`;
     return `${prefix}${path.sep}letsVersion.config.mjs`;
@@ -45,7 +51,8 @@ export async function readLetsVersionConfig(cwd: string): Promise<LetsVersionCon
 
   for (const dir of getAllFoldersUpToRoot(cwd)) {
     const configPath = getLetsVersionConfigFilePath(dir);
-    const isFile = fs.statSync(configPath, { throwIfNoEntry: false })?.isFile() || false;
+    const isFile =
+      fs.statSync(configPath, { throwIfNoEntry: false })?.isFile() || false;
     if (isFile) {
       const result = await import(configPath);
       return result.default;
@@ -59,10 +66,16 @@ export async function readLetsVersionConfig(cwd: string): Promise<LetsVersionCon
  * Simple pass-through utility for providing TypeScript typings
  * in non-TS environments when defining a config override
  */
-export function defineLetsVersionConfig(config: LetsVersionConfig): LetsVersionConfig {
+export function defineLetsVersionConfig(
+  config: LetsVersionConfig,
+): LetsVersionConfig {
   return config;
 }
 
-export type { PackageJson };
-export type { ChangeLogEntryFormatter, ChangeLogLineFormatter, ChangeLogRollupFormatter };
+export type {
+  ChangeLogEntryFormatter,
+  ChangeLogLineFormatter,
+  ChangeLogRollupFormatter,
+  PackageJson,
+};
 export { getAllFoldersUpToRoot };

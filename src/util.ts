@@ -1,5 +1,5 @@
+import path from 'node:path';
 import fs from 'fs-extra';
-import path from 'path';
 
 /**
  * Pauses execution for a few moments before resolving
@@ -31,7 +31,9 @@ export function chunkArray<T>(arr: T[], size = 5): T[][] {
 export async function loadDefaultExportFunction(filePath: string | undefined) {
   if (filePath) {
     const resolvedFilePath = path.resolve(process.cwd(), filePath);
-    const isFile = fs.statSync(resolvedFilePath, { throwIfNoEntry: false })?.isFile() || false;
+    const isFile =
+      fs.statSync(resolvedFilePath, { throwIfNoEntry: false })?.isFile() ||
+      false;
 
     if (isFile) {
       const result = await import(resolvedFilePath);
