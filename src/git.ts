@@ -13,7 +13,7 @@ import {
   GitCommitWithConventionalAndPackageInfo,
   PublishTagInfo,
 } from './types.js';
-import { chunkArray } from './util.js';
+import { chunkArray, omitUndefined } from './util.js';
 
 let didFetchAll = false;
 /**
@@ -386,12 +386,14 @@ export async function gitConventionalForPackage(
   // which wasn't great, as it meant that you needed at least one publish to use this library in your repo.
   // now, we take the first commit in the repo (it's the default behavior) and let the process continue
 
-  const results = await gitCommitsSince({
-    ...rest,
-    cwd: fixedCWD,
-    relPath: relPackagePath,
-    since: taginfo?.sha ?? undefined,
-  });
+  const results = await gitCommitsSince(
+    omitUndefined({
+      ...rest,
+      cwd: fixedCWD,
+      relPath: relPackagePath,
+      since: taginfo?.sha ?? undefined,
+    }),
+  );
   const conventional = parseToConventional(results);
 
   return conventional.map(

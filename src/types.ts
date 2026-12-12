@@ -40,11 +40,11 @@ export class GitCommitWithPackageInfo extends GitCommit {
    * @param packageInfo - Parsed packageInfo
    */
   constructor(
-    public author: string,
-    public date: string,
-    public email: string,
-    public message: string,
-    public sha: string,
+    public override author: string,
+    public override date: string,
+    public override email: string,
+    public override message: string,
+    public override sha: string,
     public packageInfo: PackageInfo,
   ) {
     super(author, date, email, message, sha);
@@ -72,7 +72,7 @@ export type GitConventionalOpts = {
   mentions: string[] | null;
   merge: string | null;
   notes: GitConventionalNote[];
-  references?: string[];
+  references?: object | null;
   revert?: object | null;
   scope?: string | null;
   subject?: string | null;
@@ -118,9 +118,9 @@ export class GitConventional {
   }: GitConventionalOpts) {
     this.sha = sha;
 
-    this.author = author;
+    this.author = author ?? null;
 
-    this.email = email;
+    this.email = email ?? null;
 
     this.body = body;
 
@@ -136,15 +136,15 @@ export class GitConventional {
 
     this.notes = notes;
 
-    this.references = references;
+    this.references = references ?? null;
 
-    this.revert = revert;
+    this.revert = revert ?? null;
 
-    this.scope = scope;
+    this.scope = scope ?? null;
 
-    this.subject = subject;
+    this.subject = subject ?? null;
 
-    this.type = type;
+    this.type = type ?? null;
   }
 }
 
@@ -154,11 +154,11 @@ export class GitConventional {
  */
 export class GitCommitWithConventional extends GitCommit {
   constructor(
-    public author: string,
-    public date: string,
-    public email: string,
-    public message: string,
-    public sha: string,
+    public override author: string,
+    public override date: string,
+    public override email: string,
+    public override message: string,
+    public override sha: string,
     public conventional: GitConventional,
   ) {
     super(author, date, email, message, sha);
@@ -228,7 +228,7 @@ export class PackageInfo {
     this.pkg = pkg;
     this.root = root;
     this.version = version;
-    this.filesChanged = filesChanged;
+    if (filesChanged !== undefined) this.filesChanged = filesChanged;
   }
 }
 

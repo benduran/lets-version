@@ -63,7 +63,7 @@ export function parseToConventional(
         notes: details.notes.map(n => new GitConventionalNote(n.title, n.text)),
         // references: details.references,
         // revert: details.revert,
-        scope: details.scope,
+        scope: details.scope ?? null,
         sha: c.sha,
         subject: details.subject || extracted.subject,
         type: details.type as ConventionalCommitType,

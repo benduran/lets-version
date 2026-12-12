@@ -1,7 +1,12 @@
 {
   "compilerOptions": {
+    "declaration": true,
     "declarationMap": true,
+    "incremental": false,
+    "noEmit": false,
     "noEmitOnError": true,
+    "outDir": "./dist",
+    "rootDir": "./src",
     "sourceMap": true
   },
   "exclude": [
@@ -10,5 +15,6 @@
     "src/**/*.test.ts",
     "src/**/__tests__/**"
   ],
-  "extends": "./tsconfig.json"
+  "extends": "./tsconfig.json",
+  "include": ["src/**/*.ts"]
 }

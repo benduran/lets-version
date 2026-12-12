@@ -1,5 +1,7 @@
 allowBuilds:
   esbuild: true
+overrides:
+  "@cprussin/tsconfig>typescript:peer": 7.0.2
 minimumReleaseAgeExclude:
   - "@biomejs/biome@2.6.11"
   - "@biomejs/cli-android-arm64@2.6.11"

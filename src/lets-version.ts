@@ -58,6 +58,7 @@ import {
   PackageInfo,
   ReleaseAsPresets,
 } from './types.js';
+import { omitUndefined } from './util.js';
 import { writePackageJSON } from './writePackageJSON.js';
 
 export type { ChangelogConfig, LetsVersionConfig };
@@ -303,13 +304,15 @@ export async function getConventionalCommitsByPackage(
 
   if (filteredPackages.length === 0) return [];
 
-  return gitConventionalForAllPackages({
-    commitDateFormat,
-    cwd: fixedCWD,
-    noFetchAll,
-    noFetchTags,
-    packageInfos: filteredPackages,
-  });
+  return gitConventionalForAllPackages(
+    omitUndefined({
+      commitDateFormat,
+      cwd: fixedCWD,
+      noFetchAll,
+      noFetchTags,
+      packageInfos: filteredPackages,
+    }),
+  );
 }
 
 export type GetRecommendedBumpsByPackageReturnType = {
@@ -384,13 +387,15 @@ export async function getRecommendedBumpsByPackage(
       packages: [],
     };
 
-  const conventional = await gitConventionalForAllPackages({
-    commitDateFormat,
-    cwd: fixedCWD,
-    noFetchAll,
-    noFetchTags,
-    packageInfos: filteredPackages,
-  });
+  const conventional = await gitConventionalForAllPackages(
+    omitUndefined({
+      commitDateFormat,
+      cwd: fixedCWD,
+      noFetchAll,
+      noFetchTags,
+      packageInfos: filteredPackages,
+    }),
+  );
 
   const tagsForPackagesMap = new Map(
     (
@@ -660,19 +665,21 @@ export async function applyRecommendedBumpsByPackage(
 
   if (allPackages.length === 0) return null;
 
-  const synchronized = await getRecommendedBumpsByPackage({
-    cwd: fixedCWD,
-    force,
-    names,
-    noFetchAll,
-    noFetchTags,
-    preid,
-    releaseAs,
-    saveExact,
-    uniqify,
-    updateOptional,
-    updatePeer,
-  });
+  const synchronized = await getRecommendedBumpsByPackage(
+    omitUndefined({
+      cwd: fixedCWD,
+      force,
+      names,
+      noFetchAll,
+      noFetchTags,
+      preid,
+      releaseAs,
+      saveExact,
+      uniqify,
+      updateOptional,
+      updatePeer,
+    }),
+  );
 
   const { bumpsByPackageName: presyncBumpsByPackageName } = synchronized;
 
@@ -772,11 +779,13 @@ export async function applyRecommendedBumpsByPackage(
     // there may be packages that now need to have changelogs updated
     // because they're being bumped as the result of dep tree updates.
     // we need to apply some additional changelogs if that's the casue
-    const changelogInfo = await getChangelogUpdateForPackageInfo({
-      bumps: synchronized.bumps,
-      commits: synchronized.conventional,
-      lineFormatter: customConfig?.changelog?.changelogLineFormatter,
-    });
+    const changelogInfo = await getChangelogUpdateForPackageInfo(
+      omitUndefined({
+        bumps: synchronized.bumps,
+        commits: synchronized.conventional,
+        lineFormatter: customConfig?.changelog?.changelogLineFormatter,
+      }),
+    );
 
     for (const syncbump of synchronized.bumps) {
       if (presyncBumpsByPackageName.has(syncbump.packageInfo.name)) continue;

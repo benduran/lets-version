@@ -42,4 +42,6 @@ export async function detectIfMonorepo(cwd = appRootPath.toString()) {
       return false;
     }
   }
+
+  return false;
 }

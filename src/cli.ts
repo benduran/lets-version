@@ -29,7 +29,7 @@ import type {
   ReleaseAsPresets,
 } from './types.js';
 import { BumpTypeToString } from './types.js';
-import { indentStr } from './util.js';
+import { indentStr, omitUndefined } from './util.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -248,7 +248,7 @@ async function setupCLI() {
        * but with a generic error code of 1
        */
       console.error(`lets-version ${currentCommand} failed`);
-      console.error(err);
+      console.error(err ?? msg);
       // @ts-expect-error - status may or may not exist on the error
       process.exit(err.status || 1);
     })
@@ -353,11 +353,13 @@ async function setupCLI() {
           GetSharedVersionYargsType &
           GetSharedYargsType,
       ) => {
-        const changedPackages = await getChangedPackagesSinceBump({
-          cwd: args.cwd,
-          names: args.package,
-          noFetchTags: args.noFetchTags,
-        });
+        const changedPackages = await getChangedPackagesSinceBump(
+          omitUndefined({
+            cwd: args.cwd,
+            names: args.package,
+            noFetchTags: args.noFetchTags,
+          }),
+        );
 
         if (args.json)
           return console.info(JSON.stringify(changedPackages, null, 2));
@@ -378,11 +380,13 @@ async function setupCLI() {
       async (
         args: GetGitYargsType & GetSharedBranchYargsType & GetSharedYargsType,
       ) => {
-        const commits = await getConventionalCommitsByPackage({
-          commitDateFormat: args.commitDateFormat,
-          cwd: args.cwd,
-          names: args.package as string[],
-        });
+        const commits = await getConventionalCommitsByPackage(
+          omitUndefined({
+            commitDateFormat: args.commitDateFormat,
+            cwd: args.cwd,
+            names: args.package as string[] | undefined,
+          }),
+        );
 
         if (args.json) return console.info(JSON.stringify(commits, null, 2));
 
@@ -411,19 +415,21 @@ async function setupCLI() {
           GetSharedVersionYargsType &
           GetGitYargsType,
       ) => {
-        const { bumps } = await getRecommendedBumpsByPackage({
-          commitDateFormat: args.commitDateFormat,
-          cwd: args.cwd,
-          force: args.forceAll || args.force,
-          names: args.package as string[],
-          noFetchAll: args.noFetchAll,
-          noFetchTags: args.noFetchTags,
-          preid: args.preid,
-          releaseAs: args.releaseAs as ReleaseAsPresets,
-          uniqify: args.uniqify,
-          updateOptional: args.updateOptional,
-          updatePeer: args.updatePeer,
-        });
+        const { bumps } = await getRecommendedBumpsByPackage(
+          omitUndefined({
+            commitDateFormat: args.commitDateFormat,
+            cwd: args.cwd,
+            force: args.forceAll || args.force,
+            names: args.package as string[] | undefined,
+            noFetchAll: args.noFetchAll,
+            noFetchTags: args.noFetchTags,
+            preid: args.preid,
+            releaseAs: args.releaseAs as ReleaseAsPresets,
+            uniqify: args.uniqify,
+            updateOptional: args.updateOptional,
+            updatePeer: args.updatePeer,
+          }),
+        );
 
         if (args.json) return console.info(JSON.stringify(bumps, null, 2));
 
@@ -512,28 +518,30 @@ async function setupCLI() {
           GetSharedBumpArgsType &
           ApplyBumpsArgsType,
       ) => {
-        await applyRecommendedBumpsByPackage({
-          allowUncommitted: args.allowUncommitted,
-          commitDateFormat: args.commitDateFormat,
-          cwd: args.cwd,
-          dryRun: args.dryRun,
-          force: args.forceAll || args.force,
-          names: args.package,
-          noChangelog: args.noChangelog,
-          noCommit: args.noCommit,
-          noFetchAll: args.noFetchAll,
-          noFetchTags: args.noFetchTags,
-          noInstall: args.noInstall,
-          noPush: args.noPush,
-          preid: args.preid,
-          releaseAs: args.releaseAs as ReleaseAsPresets,
-          rollupChangelog: args.rollupChangelog,
-          saveExact: args.saveExact,
-          uniqify: args.uniqify,
-          updateOptional: args.updateOptional,
-          updatePeer: args.updatePeer,
-          yes: args.yes,
-        });
+        await applyRecommendedBumpsByPackage(
+          omitUndefined({
+            allowUncommitted: args.allowUncommitted,
+            commitDateFormat: args.commitDateFormat,
+            cwd: args.cwd,
+            dryRun: args.dryRun,
+            force: args.forceAll || args.force,
+            names: args.package,
+            noChangelog: args.noChangelog,
+            noCommit: args.noCommit,
+            noFetchAll: args.noFetchAll,
+            noFetchTags: args.noFetchTags,
+            noInstall: args.noInstall,
+            noPush: args.noPush,
+            preid: args.preid,
+            releaseAs: args.releaseAs as ReleaseAsPresets,
+            rollupChangelog: args.rollupChangelog,
+            saveExact: args.saveExact,
+            uniqify: args.uniqify,
+            updateOptional: args.updateOptional,
+            updatePeer: args.updatePeer,
+            yes: args.yes,
+          }),
+        );
       },
     )
     .command(
@@ -541,11 +549,13 @@ async function setupCLI() {
       'Gets a list of all files that have changed in the current branch.',
       y => getSharedBranchYargs(y),
       async args => {
-        const changedFiles = await getChangedFilesSinceBranch({
-          branch: args.branch,
-          cwd: args.cwd,
-          names: args.package,
-        });
+        const changedFiles = await getChangedFilesSinceBranch(
+          omitUndefined({
+            branch: args.branch,
+            cwd: args.cwd,
+            names: args.package,
+          }),
+        );
 
         if (args.json)
           return console.info(JSON.stringify(changedFiles, null, 2));
@@ -568,11 +578,13 @@ async function setupCLI() {
           AddByNameYargsType &
           GetSharedBranchYargsType,
       ) => {
-        const changedPackages = await getChangedPackagesSinceBranch({
-          branch: args.branch,
-          cwd: args.cwd,
-          names: args.package,
-        });
+        const changedPackages = await getChangedPackagesSinceBranch(
+          omitUndefined({
+            branch: args.branch,
+            cwd: args.cwd,
+            names: args.package,
+          }),
+        );
 
         if (args.json)
           return console.info(JSON.stringify(changedPackages, null, 2));
@@ -586,9 +598,10 @@ async function setupCLI() {
       },
     )
     .help();
-  const { _ } = await yargs.argv;
+  const argv = await yargs.argv;
 
-  if (_.length === 0) return yargs.showHelp();
+  if (argv._.length === 0) return yargs.showHelp();
+  return argv;
 }
 
 setupCLI();

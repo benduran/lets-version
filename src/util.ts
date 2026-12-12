@@ -1,6 +1,26 @@
 import path from 'node:path';
 import fs from 'fs-extra';
 
+type DefinedProperties<T> = {
+  [K in keyof T as undefined extends T[K] ? never : K]: T[K];
+} & {
+  [K in keyof T as undefined extends T[K] ? K : never]?: Exclude<
+    T[K],
+    undefined
+  >;
+};
+
+/**
+ * Removes properties whose values are undefined while preserving required keys.
+ */
+export function omitUndefined<T extends object>(
+  value: T,
+): DefinedProperties<T> {
+  return Object.fromEntries(
+    Object.entries(value).filter(([, entry]) => entry !== undefined),
+  ) as DefinedProperties<T>;
+}
+
 /**
  * Pauses execution for a few moments before resolving
  */
