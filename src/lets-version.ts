@@ -51,8 +51,9 @@ import {
 import { writePackageJSON } from './writePackageJSON.js';
 
 export { defineLetsVersionConfig };
+export { ChangelogUpdate, GitConventional, ReleaseAsPresets };
 
-export type { ChangelogConfig, LetsVersionConfig, ReleaseAsPresets };
+export type { ChangelogConfig, LetsVersionConfig };
 
 export interface AllCommandsBaseOpts {
   cwd?: string;

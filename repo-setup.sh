@@ -1,29 +1,14 @@
-#!/bin/bash
+#!/usr/bin/env sh
+set -eu
 
-bunExists() {
-  RESULT="$(command -v bun)"
-
-  if [ -z "$RESULT" ]; then
-    echo "not_found"
-  else
-    echo $RESULT
-  fi
-}
-
-BUNPATH="$(bunExists)"
-
-if [ "$BUNPATH" == "not_found" ]; then
-  echo "Bun wasn't found. Downloading now..."
-  # assume a unix-like platform.
-  # sorry Windows folks. catch you next time 👋🏼
-  curl -fsSL https://bun.sh/install | bash
-  exec /usr/bin/zsh
+if ! command -v mise >/dev/null 2>&1; then
+  echo "mise is required to install the toolchain versions declared in .tool-versions." >&2
+  exit 1
 fi
 
-if [ "$CI" != "" ]; then
-  bun install --frozen-lockfile
+if [ "${CI:-}" = "true" ]; then
+  mise x -- pnpm install --frozen-lockfile
 else
-  bun install
+  mise x -- pnpm install
+  mise x -- pnpm exec husky
 fi
-
-bun husky

@@ -1,16 +1,22 @@
-lockfileVersion: '6.1'
+lockfileVersion: '9.0'
 
 settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
-dependencies:
-  lodash-es:
-    specifier: ^4
-    version: 4.0.0
+importers:
+
+  .:
+    dependencies:
+      lodash-es:
+        specifier: ^4
+        version: 4.18.1
 
 packages:
 
-  /lodash-es@4.0.0:
-    resolution: {integrity: sha512-NKvn04kotMp2q7yiqqcDNLpjYf/oyJxU43DUflo+t1zAvENx9z6bahPaaalpbY1+O2bWLwsosYxx9gaiiPtcRQ==}
-    dev: false
+  lodash-es@4.18.1:
+    resolution: {integrity: sha512-J8xewKD/Gk22OZbhpOVSwcs60zhd95ESDwezOFuA3/099925PdHJ7OFHNTGtajL3AlZkykD32HykiMo+BIBI8A==}
+
+snapshots:
+
+  lodash-es@4.18.1: {}
