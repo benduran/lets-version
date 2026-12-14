@@ -158,8 +158,8 @@ async function gitLocalTags(cwd = DEFAULT_CWD): Promise<TagRefs> {
   return cache.localTags;
 }
 
-export function formatVersionTagForPackage(packageInfo: PackageInfo): string {
-  return `${packageInfo.name}@${packageInfo.version}`;
+export function formatVersionTag(name: string, version: string): string {
+  return `${name}@${version}`;
 }
 
 export async function gitLastKnownPublishTagInfoForPackage(
@@ -175,7 +175,7 @@ export async function gitLastKnownPublishTagInfoForPackage(
   const shasByTag = new Map([...remoteTags, ...localTags]);
   const tagPrefix = `${packageInfo.name}@`;
 
-  let tag = formatVersionTagForPackage(packageInfo);
+  let tag = formatVersionTag(packageInfo.name, packageInfo.version);
   if (!shasByTag.has(tag)) {
     const versioned = [...shasByTag.keys()]
       .filter(candidate => candidate.startsWith(tagPrefix))
@@ -310,9 +310,7 @@ export async function gitCommit(
 ) {
   const fixedCWD = resolvePath(cwd);
   const staggable = await withoutGitIgnored(fixedCWD, paths);
-  const message = [header, body, footer]
-    .filter(Boolean)
-    .join(`${os.EOL}${os.EOL}`);
+  const message = [header, body, footer].filter(Boolean).join('\n\n');
   const tempDir = await mkdtemp(path.join(os.tmpdir(), 'lets-version-'));
 
   try {

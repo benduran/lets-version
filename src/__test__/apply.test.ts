@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getChangelogUpdateForPackageInfo } from '../changelog.js';
 import { getPackages } from '../getPackages.js';
 import * as git from '../git.js';
+import * as install from '../install.js';
 import {
   applyRecommendedBumpsByPackage,
   getRecommendedBumpsByPackage,
@@ -25,6 +26,10 @@ vi.mock('../git.js', async importOriginal => {
     gitTag: vi.fn(),
   };
 });
+
+vi.mock('../install.js', () => ({
+  installDependencies: vi.fn(),
+}));
 
 vi.mock('../getPackageManager.js', () => ({
   getPackageManager: vi.fn(async () => 'npm'),
@@ -170,17 +175,14 @@ describe('apply-bumps tests', () => {
     expect(bumps.map(b => [b.type, b.to])).toEqual([[BumpType.EXACT, '2.0.0']]);
   });
 
-  it('Should not write anything for a package whose version is not semver', async () => {
+  it('Should reject a package whose version is not semver before writing anything', async () => {
     const { cwd, packageJSONPath } = await createRepo();
     const invalid = '{"name":"pkg","version":"banana"}';
     await writeFile(packageJSONPath, invalid);
 
-    const result = await applyRecommendedBumpsByPackage({
-      ...baseOpts(cwd),
-      noCommit: true,
-    });
-
-    expect(result).toBeNull();
+    await expect(
+      applyRecommendedBumpsByPackage({ ...baseOpts(cwd), noCommit: true }),
+    ).rejects.toThrow(/"banana" is not a valid semver version/);
     expect(readFileSync(packageJSONPath, 'utf8')).toBe(invalid);
   });
 
@@ -211,5 +213,52 @@ describe('apply-bumps tests', () => {
       c: 'Version bump due to parent version bump',
       d: 'Version bump forced for all',
     });
+  });
+
+  it('Should run the package manager install once', async () => {
+    const { cwd } = await createRepo();
+
+    await applyRecommendedBumpsByPackage({
+      ...baseOpts(cwd),
+      noCommit: true,
+      noInstall: false,
+    });
+
+    expect(install.installDependencies).toHaveBeenCalledTimes(1);
+    expect(install.installDependencies).toHaveBeenCalledWith('npm', cwd);
+  });
+
+  it('Should restore the original files when the install fails', async () => {
+    const { cwd, packageJSONPath } = await createRepo();
+    const original = readFileSync(packageJSONPath, 'utf8');
+    vi.mocked(install.installDependencies).mockImplementationOnce(() => {
+      throw new Error('offline');
+    });
+
+    await expect(
+      applyRecommendedBumpsByPackage({
+        ...baseOpts(cwd),
+        noCommit: true,
+        noInstall: false,
+      }),
+    ).rejects.toThrow(/Failed to synchronize lock files with npm/);
+    expect(readFileSync(packageJSONPath, 'utf8')).toBe(original);
+  });
+
+  it('Should not change any file during a dry run', async () => {
+    const { cwd, packageJSONPath } = await createRepo();
+    const original = readFileSync(packageJSONPath, 'utf8');
+
+    const result = await applyRecommendedBumpsByPackage({
+      ...baseOpts(cwd),
+      dryRun: true,
+      noChangelog: false,
+    });
+
+    expect(result?.bumps.map(b => b.to)).toEqual(['1.0.1']);
+    expect(readFileSync(packageJSONPath, 'utf8')).toBe(original);
+    expect(existsSync(path.join(cwd, 'CHANGELOG.md'))).toBe(false);
+    expect(install.installDependencies).not.toHaveBeenCalled();
+    expect(git.gitCommit).not.toHaveBeenCalled();
   });
 });

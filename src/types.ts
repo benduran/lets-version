@@ -1,4 +1,3 @@
-import os from 'node:os';
 import path from 'node:path';
 
 import type { PackageJson } from 'type-fest';
@@ -311,10 +310,10 @@ export class ChangelogUpdateEntry {
   ) {}
 
   toString(): string {
-    return `### ${getChangelogEntryTypeRenderer(this.type)}${os.EOL}${os.EOL}${this.lines
+    return `### ${getChangelogEntryTypeRenderer(this.type)}\n\n${this.lines
       .map(l => this.formatter(l))
       .filter(Boolean)
-      .join(os.EOL)}`;
+      .join('\n')}`;
   }
 }
 
@@ -336,9 +335,9 @@ export class ChangelogUpdate {
     const header = `## ${this.bumpRecommendation.to} (${this.formattedDate})`;
     const entries = Object.values(this.entries)
       .map(e => e.toString())
-      .join(`${os.EOL}${os.EOL}${os.EOL}${os.EOL}`);
+      .join(`\n\n\n\n`);
 
-    return `${header}${os.EOL}${os.EOL}${entries}${os.EOL}`;
+    return `${header}\n\n${entries}\n`;
   }
 }
 
@@ -357,11 +356,11 @@ export class ChangelogAggregateUpdate {
     const header = `# __All updates from ${this.formattedDate} are below:__`;
 
     const perChangeUpdates = this.changelogUpdates.reduce((prev, c) => {
-      let update = `# ${c.bumpRecommendation.packageInfo.name} Updates${os.EOL}${os.EOL}`;
-      update += `${c.toString()}${os.EOL}${os.EOL}`;
+      let update = `# ${c.bumpRecommendation.packageInfo.name} Updates\n\n`;
+      update += `${c.toString()}\n\n`;
       return `${update}${prev}`;
     }, '');
 
-    return `${header}${os.EOL}${os.EOL}${perChangeUpdates}---${os.EOL}`;
+    return `${header}\n\n${perChangeUpdates}---\n`;
   }
 }

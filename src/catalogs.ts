@@ -1,14 +1,14 @@
-import { writeFile } from 'node:fs/promises';
-
+import type { PackageJson } from 'type-fest';
 import type { Document } from 'yaml';
 
-import { writePackageJSON } from './writePackageJSON.js';
+import { renderPackageJSON } from './changePlan.js';
+import { readTextIfPresent } from './util.js';
 
 export type PathAccess = {
   filePath: string;
   get: (path: string[]) => unknown;
   has: (path: string[]) => boolean;
-  save: () => Promise<void>;
+  render: () => string | Promise<string>;
   set: (path: string[], value: string) => void;
 };
 
@@ -28,8 +28,6 @@ export type Catalogs = {
 
 const CATALOG_PREFIX = 'catalog:';
 
-const dirtyFiles = new WeakSet<PathAccess>();
-
 const CATALOG_ROOTS: Partial<Record<string, [CatalogFile, string[]][]>> = {
   bun: [
     ['package.json', []],
@@ -46,25 +44,27 @@ export function parseCatalogReference(range: string): string | null {
 }
 
 export function yamlAccess(filePath: string, doc: Document): PathAccess {
-  const docAccess: PathAccess = {
+  return {
     filePath,
     get: objectPath => doc.getIn(objectPath),
     has: objectPath => doc.hasIn(objectPath),
-    save: async () => {
-      await writeFile(filePath, doc.toString(), 'utf8');
-    },
+    render: () => doc.toString(),
     set: (objectPath, value) => {
-      dirtyFiles.add(docAccess);
       doc.setIn(objectPath, value);
     },
   };
-  return docAccess;
 }
 
 export function jsonAccess(
   filePath: string,
   contents: Record<string, unknown>,
 ): PathAccess {
+  const render = async () =>
+    renderPackageJSON(
+      contents as PackageJson,
+      await readTextIfPresent(filePath),
+    );
+
   const containerAt = (objectPath: string[]) =>
     objectPath.reduce(
       (container: Record<string, unknown> | undefined, key) =>
@@ -72,21 +72,17 @@ export function jsonAccess(
       contents,
     );
 
-  const jsonContents: PathAccess = {
+  return {
     filePath,
     get: objectPath =>
       containerAt(objectPath.slice(0, -1))?.[objectPath.at(-1) ?? ''],
     has: objectPath => containerAt(objectPath) !== undefined,
-    save: async () => {
-      await writePackageJSON(contents as never, filePath);
-    },
+    render,
     set: (objectPath, value) => {
-      dirtyFiles.add(jsonContents);
       const parent = containerAt(objectPath.slice(0, -1));
       if (parent) parent[objectPath.at(-1) ?? ''] = value;
     },
   };
-  return jsonContents;
 }
 
 export function loadCatalogs(
@@ -157,15 +153,4 @@ export function resolveCatalogEntry(
   }
 
   return entry;
-}
-
-export async function saveCatalogs(catalogs: Catalogs): Promise<string[]> {
-  const saved: string[] = [];
-  for (const access of Object.values(catalogs.files)) {
-    if (!access || !dirtyFiles.has(access)) continue;
-    dirtyFiles.delete(access);
-    await access.save();
-    saved.push(access.filePath);
-  }
-  return saved;
 }

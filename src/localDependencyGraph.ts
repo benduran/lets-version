@@ -1,71 +1,78 @@
-import os from 'node:os';
+import type { PackageJson } from 'type-fest';
 
-import chalk from 'chalk';
 import type { DepType, PackageInfo } from './types.js';
 import { LocalDependencyGraphNode } from './types.js';
 import { isPackageJSONDependencyKeySupported } from './util.js';
 
-/**
- * Scans the repository for all packages
- * and builds a local-only dependency graph
- * representation
- */
-// biome-ignore lint/suspicious/useAwait: Preserve the promise-returning public API.
-export async function buildLocalDependencyGraph(allPackages: PackageInfo[]) {
-  const allPackagesByName = new Map(
+export type LocalDependency = {
+  name: string;
+  reference: string;
+  section: string;
+};
+
+export type DependencySections = {
+  updatePeer?: boolean;
+  updateOptional?: boolean;
+};
+
+export function localDependencies(
+  pkg: PackageJson,
+  isLocal: (name: string) => boolean,
+  { updatePeer = true, updateOptional = true }: DependencySections = {},
+): LocalDependency[] {
+  return Object.entries(pkg).flatMap(([section, value]) => {
+    if (
+      !isPackageJSONDependencyKeySupported(
+        section,
+        updatePeer,
+        updateOptional,
+      ) ||
+      typeof value !== 'object' ||
+      value === null
+    )
+      return [];
+    return Object.entries(value)
+      .filter(([name]) => name !== pkg.name && isLocal(name))
+      .map(([name, reference]) => ({
+        name,
+        reference: String(reference),
+        section,
+      }));
+  });
+}
+
+export function buildLocalDependencyGraph(
+  allPackages: PackageInfo[],
+  sections?: DependencySections,
+): LocalDependencyGraphNode[] {
+  const infoByName = new Map(allPackages.map(p => [p.name, p]));
+  const nodeByName = new Map(
     allPackages.map(p => [
       p.name,
       new LocalDependencyGraphNode({ ...p, deps: [], depType: 'self' }),
     ]),
   );
 
-  const makeMagic = (
-    node: LocalDependencyGraphNode,
-    visited: Set<string>,
-    stack: Set<string>,
-  ) => {
-    if (stack.has(node.name)) {
-      // Cycle detected
-      throw new Error(
-        `a cycle was detected in your dependency graph. check the package.json files for the following packages:${
-          os.EOL
-        }${chalk.magenta('➡️')} ${chalk.magenta(Array.from(stack).join(' ➡️ '))}`,
-      );
-    }
-
-    if (visited.has(node.name)) {
-      return;
-    }
-
-    visited.add(node.name);
-    stack.add(node.name);
-
-    for (const pjsonKey of Object.keys(node.pkg)) {
-      if (!isPackageJSONDependencyKeySupported(pjsonKey, true, true)) continue;
-
-      // we are now in dep-land
-      for (const depname of Object.keys(node.pkg[pjsonKey] ?? {})) {
-        const isMonorepoDep = allPackagesByName.get(depname);
-        if (!isMonorepoDep) continue;
-
-        // we have a monorepo-specific dep
-        const monorepoDepNode = new LocalDependencyGraphNode({
-          ...isMonorepoDep,
-          deps: [],
-          depType: pjsonKey as DepType,
-        });
-
-        node.deps.push(monorepoDepNode);
-        makeMagic(monorepoDepNode, visited, stack);
-      }
-    }
-
-    stack.delete(node.name);
-  };
-
-  for (const node of allPackagesByName.values()) {
-    makeMagic(node, new Set(), new Set());
+  for (const [name, node] of nodeByName) {
+    const info = infoByName.get(name);
+    if (!info) continue;
+    node.deps = localDependencies(
+      info.pkg,
+      depName => depName !== name && infoByName.has(depName),
+      sections,
+    ).flatMap(dep => {
+      const dependency = infoByName.get(dep.name);
+      return dependency
+        ? [
+            new LocalDependencyGraphNode({
+              ...dependency,
+              deps: [],
+              depType: dep.section as DepType,
+            }),
+          ]
+        : [];
+    });
   }
 
-  return Array.from(allPackagesByName.values());
+  return [...nodeByName.values()];
 }

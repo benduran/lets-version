@@ -1,8 +1,8 @@
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
+import { cp, mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
-import { copy, readFileSync as readJson } from 'fs-extra';
 import semver from 'semver';
 import { describe, expect, it } from 'vitest';
 
@@ -21,7 +21,7 @@ import { isPackageJSONDependencyKeySupported, omitUndefined } from '../util.js';
 describe('dependencies.js tests', () => {
   const pjson = {
     ...JSON.parse(
-      readJson(path.join(__dirname, '../../package.json'), 'utf-8'),
+      readFileSync(path.join(__dirname, '../../package.json'), 'utf-8'),
     ),
     optionalDependencies: {
       react: '^18',
@@ -427,7 +427,9 @@ describe('dependencies.js tests', () => {
   });
   const protocolProject = async () => {
     const cwd = await mkdtemp(path.join(os.tmpdir(), 'lets-version-protocol-'));
-    await copy(path.join(import.meta.dirname, 'workspaceProtocol'), cwd);
+    await cp(path.join(import.meta.dirname, 'workspaceProtocol'), cwd, {
+      recursive: true,
+    });
     return {
       cleanup: () => rm(cwd, { force: true, recursive: true }),
       cwd,
@@ -439,19 +441,24 @@ describe('dependencies.js tests', () => {
     try {
       const packages = await getPackages(project.cwd);
       const bumpTypeByPackageName = new Map([['dep', BumpType.PATCH]]);
-      const { packages: updatedPackages } = await getSynchronizedBumpsByPackage(
-        omitUndefined({ cwd: project.cwd, saveExact: opts.saveExact }),
-        bumpTypeByPackageName,
-        packages,
-        new Map<string, PublishTagInfo>(),
-      );
+      const { packages: updatedPackages, updates } =
+        await getSynchronizedBumpsByPackage(
+          omitUndefined({ cwd: project.cwd, saveExact: opts.saveExact }),
+          bumpTypeByPackageName,
+          packages,
+          new Map<string, PublishTagInfo>(),
+        );
       const ranges = Object.fromEntries(
         updatedPackages.map(p => [p.name, p.pkg.dependencies?.dep]),
       );
-      const workspaceFile = await readFile(
-        path.join(project.cwd, 'pnpm-workspace.yaml'),
-        'utf8',
-      );
+      const catalogFiles = [
+        ...new Set(
+          updates
+            .filter(update => update.kind === 'catalog')
+            .map(update => update.entry.access),
+        ),
+      ];
+      const workspaceFile = (await catalogFiles[0]?.render()) ?? '';
       return { ranges, workspaceFile };
     } finally {
       await project.cleanup();

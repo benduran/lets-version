@@ -1,8 +1,7 @@
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-
 import glob from 'fast-glob';
-import fs from 'fs-extra';
 import type { PackageJson } from 'type-fest';
 import { describe, expect, it } from 'vitest';
 
@@ -12,7 +11,7 @@ import { getRecommendedBumpsByPackage, listPackages } from '../lets-version.js';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const readPJSON = async (fp: string): Promise<PackageJson> =>
-  JSON.parse(await fs.readFile(path.join(fp, 'package.json'), 'utf-8'));
+  JSON.parse(await readFile(path.join(fp, 'package.json'), 'utf-8'));
 
 const readAllPJSONs = async (): Promise<PackageJson[]> => {
   const allPjsons = (
@@ -34,7 +33,7 @@ const readAllPJSONs = async (): Promise<PackageJson[]> => {
       )
         .filter(fp => !fp.includes('node_modules'))
         .map(async fp => {
-          const parsed = JSON.parse(await fs.readFile(fp, 'utf-8'));
+          const parsed = JSON.parse(await readFile(fp, 'utf-8'));
           return parsed;
         }),
     )

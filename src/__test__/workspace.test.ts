@@ -294,7 +294,7 @@ describe('catalog tests', () => {
     const access = yamlAccess(filePath, doc);
 
     access.set(['catalog', 'react'], '^19.1.0');
-    await access.save();
+    await writeFile(filePath, await access.render(), 'utf8');
 
     expect(await readFile(filePath, 'utf8')).toBe(
       '# shared\ncatalog:\n  react: ^19.1.0\n',
