@@ -1,11 +1,10 @@
 import { execSync } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
-import appRootPath from 'app-root-path';
 import fs from 'fs-extra';
 import prompts from 'prompts';
 import type { LiteralUnion } from 'type-fest';
-
+import { saveCatalogs } from './catalogs.js';
 import {
   getChangelogUpdateForPackageInfo,
   getFormattedChangelogDate,
@@ -36,7 +35,7 @@ import {
 } from './git.js';
 import { buildLocalDependencyGraph } from './localDependencyGraph.js';
 import { conventionalCommitToBumpType } from './parser.js';
-import { resolvePath } from './paths.js';
+import { DEFAULT_CWD, resolvePath } from './paths.js';
 import type { ChangelogConfig, LetsVersionConfig } from './readUserConfig.js';
 import {
   defineLetsVersionConfig,
@@ -59,6 +58,7 @@ import {
   ReleaseAsPresets,
 } from './types.js';
 import { omitUndefined } from './util.js';
+import { loadWorkspace } from './workspace.js';
 import { writePackageJSON } from './writePackageJSON.js';
 
 export type { ChangelogConfig, LetsVersionConfig };
@@ -73,77 +73,56 @@ export type AllCommandsBaseOpts = {
   cwd?: string;
 };
 
-export async function listPackages(
-  opts: AllCommandsBaseOpts,
-): Promise<PackageInfo[]> {
-  const fixedCWD = resolvePath(opts?.cwd || appRootPath.toString());
-
-  return filterPackagesByNames(
-    await getPackages(fixedCWD),
-    undefined,
-    fixedCWD,
-  );
-}
-
-export type GetLastVersionTagsByPackageNameOpts = {
+export type TagsLookupOpts = {
   cwd?: string;
   names?: string[];
   noFetchTags?: boolean;
 };
 
-export async function getLastVersionTagsByPackageName(
-  opts?: GetLastVersionTagsByPackageNameOpts,
-): Promise<PublishTagInfo[]> {
-  const {
-    names,
-    noFetchTags = false,
-    cwd = appRootPath.toString(),
-  } = opts ?? {};
-  const fixedCWD = resolvePath(cwd);
+type TagLookup = {
+  candidates: PackageInfo[];
+  filteredPackages: PackageInfo[];
+  fixedCWD: string;
+  tagInfos: PublishTagInfo[];
+};
 
-  const filteredPackages = await filterPackagesByNames(
-    await getPackages(fixedCWD),
-    names,
-    fixedCWD,
-  );
+async function lookupTags(opts: TagsLookupOpts = {}): Promise<TagLookup> {
+  const fixedCWD = resolvePath(opts.cwd ?? DEFAULT_CWD);
+  const { packages, root } = await loadWorkspace(fixedCWD);
+  const filteredPackages = filterPackagesByNames(packages, opts.names);
 
-  if (!filteredPackages) return [];
-
-  return getLastKnownPublishTagInfoForAllPackages(
+  return {
+    candidates: [
+      ...new Map([...filteredPackages, root].map(p => [p.name, p])).values(),
+    ],
     filteredPackages,
-    noFetchTags,
     fixedCWD,
-  );
+    tagInfos: await getLastKnownPublishTagInfoForAllPackages(
+      filteredPackages,
+      opts.noFetchTags ?? false,
+      fixedCWD,
+    ),
+  };
+}
+
+export async function listPackages(
+  opts: AllCommandsBaseOpts,
+): Promise<PackageInfo[]> {
+  const fixedCWD = resolvePath(opts?.cwd ?? DEFAULT_CWD);
+  return filterPackagesByNames(await getPackages(fixedCWD), undefined);
+}
+
+export async function getLastVersionTagsByPackageName(
+  opts?: TagsLookupOpts,
+): Promise<PublishTagInfo[]> {
+  return (await lookupTags(opts)).tagInfos;
 }
 
 export async function getChangedFilesSinceBump(
-  opts?: GetLastVersionTagsByPackageNameOpts,
+  opts?: TagsLookupOpts,
 ): Promise<string[]> {
-  const {
-    names,
-    noFetchTags = false,
-    cwd = appRootPath.toString(),
-  } = opts ?? {};
-  const fixedCWD = resolvePath(cwd);
-  const filteredPackages = await filterPackagesByNames(
-    await getPackages(fixedCWD),
-    names,
-    fixedCWD,
-  );
-
-  if (!filteredPackages) return [];
-
-  const tagResults = await getLastKnownPublishTagInfoForAllPackages(
-    filteredPackages,
-    noFetchTags,
-    fixedCWD,
-  );
-
-  return getAllFilesChangedSinceTagInfos(
-    filteredPackages,
-    tagResults,
-    fixedCWD,
-  );
+  const { filteredPackages, fixedCWD, tagInfos } = await lookupTags(opts);
+  return getAllFilesChangedSinceTagInfos(filteredPackages, tagInfos, fixedCWD);
 }
 
 export type GetChangedFilesSinceBranchOpts = {
@@ -155,97 +134,50 @@ export type GetChangedFilesSinceBranchOpts = {
 export async function getChangedFilesSinceBranch(
   opts?: GetChangedFilesSinceBranchOpts,
 ): Promise<string[]> {
-  const { names, cwd = appRootPath.toString(), branch = 'main' } = opts ?? {};
-  const fixedCWD = resolvePath(cwd);
-  const filteredPackages = await filterPackagesByNames(
+  const fixedCWD = resolvePath(opts?.cwd ?? DEFAULT_CWD);
+  const filteredPackages = filterPackagesByNames(
     await getPackages(fixedCWD),
-    names,
-    fixedCWD,
+    opts?.names,
   );
-
-  if (!filteredPackages) return [];
-
-  return getAllFilesChangedSinceBranch(filteredPackages, branch, fixedCWD);
-}
-
-export async function getChangedPackagesSinceBump(
-  opts?: GetLastVersionTagsByPackageNameOpts,
-): Promise<PackageInfo[]> {
-  const {
-    names,
-    noFetchTags = false,
-    cwd = appRootPath.toString(),
-  } = opts ?? {};
-  const fixedCWD = resolvePath(cwd);
-
-  const allPackages = await getPackages(fixedCWD);
-  const rootPackage = allPackages.find(p => p.root);
-  const filteredPackages = await filterPackagesByNames(
-    allPackages,
-    names,
-    fixedCWD,
-  );
-
   if (filteredPackages.length === 0) return [];
 
-  const tagInfos = await getLastKnownPublishTagInfoForAllPackages(
+  return getAllFilesChangedSinceBranch(
     filteredPackages,
-    noFetchTags,
-    fixedCWD,
-  );
-  const changedFiles = await getAllFilesChangedSinceTagInfos(
-    filteredPackages,
-    tagInfos,
-    fixedCWD,
-  );
-
-  const allPackagesFilteredPlusRoot = [...filteredPackages];
-  if (rootPackage) allPackagesFilteredPlusRoot.push(rootPackage);
-
-  const deduped = Array.from(
-    new Map(allPackagesFilteredPlusRoot.map(p => [p.name, p])).values(),
-  );
-
-  return getAllPackagesChangedBasedOnFilesModified(
-    changedFiles,
-    deduped,
+    opts?.branch ?? 'main',
     fixedCWD,
   );
 }
 
-export async function getChangedPackagesSinceBranch(
+async function changedPackageInfos(
+  opts: TagsLookupOpts | undefined,
+  changedFiles: (lookup: TagLookup) => Promise<string[]>,
+): Promise<PackageInfo[]> {
+  const lookup = await lookupTags(opts);
+  if (lookup.filteredPackages.length === 0) return [];
+
+  return getAllPackagesChangedBasedOnFilesModified(
+    await changedFiles(lookup),
+    lookup.candidates,
+    lookup.fixedCWD,
+  );
+}
+
+export function getChangedPackagesSinceBump(
+  opts?: TagsLookupOpts,
+): Promise<PackageInfo[]> {
+  return changedPackageInfos(
+    opts,
+    async ({ filteredPackages, fixedCWD, tagInfos }) =>
+      getAllFilesChangedSinceTagInfos(filteredPackages, tagInfos, fixedCWD),
+  );
+}
+
+export function getChangedPackagesSinceBranch(
   opts?: GetChangedFilesSinceBranchOpts,
 ): Promise<PackageInfo[]> {
-  const { names, cwd = appRootPath.toString(), branch = 'main' } = opts ?? {};
-  const fixedCWD = resolvePath(cwd);
-
-  const allPackages = await getPackages(fixedCWD);
-  const rootPackage = allPackages.find(p => p.root);
-  const filteredPackages = await filterPackagesByNames(
-    allPackages,
-    names,
-    fixedCWD,
-  );
-
-  if (filteredPackages.length === 0) return [];
-
-  const changedFiles = await getAllFilesChangedSinceBranch(
-    filteredPackages,
-    branch,
-    fixedCWD,
-  );
-
-  const allPackagesFilteredPlusRoot = [...filteredPackages];
-  if (rootPackage) allPackagesFilteredPlusRoot.push(rootPackage);
-
-  const deduped = Array.from(
-    new Map(allPackagesFilteredPlusRoot.map(p => [p.name, p])).values(),
-  );
-
-  return getAllPackagesChangedBasedOnFilesModified(
-    changedFiles,
-    deduped,
-    fixedCWD,
+  const branch = opts?.branch ?? 'main';
+  return changedPackageInfos(opts, async ({ filteredPackages, fixedCWD }) =>
+    getAllFilesChangedSinceBranch(filteredPackages, branch, fixedCWD),
   );
 }
 
@@ -260,29 +192,19 @@ export interface GetConventionalCommitsByPackageOpts
 export async function getConventionalCommitsByPackage(
   opts?: GetConventionalCommitsByPackageOpts,
 ): Promise<GitCommitWithConventionalAndPackageInfo[]> {
-  const {
-    commitDateFormat,
-    cwd = appRootPath.toString(),
-    names,
-    noFetchAll = false,
-    noFetchTags = false,
-  } = opts ?? {};
-  const fixedCWD = resolvePath(cwd);
-
-  const filteredPackages = await filterPackagesByNames(
+  const fixedCWD = resolvePath(opts?.cwd ?? DEFAULT_CWD);
+  const filteredPackages = filterPackagesByNames(
     await getPackages(fixedCWD),
-    names,
-    fixedCWD,
+    opts?.names,
   );
-
   if (filteredPackages.length === 0) return [];
 
   return gitConventionalForAllPackages(
     omitUndefined({
-      commitDateFormat,
+      commitDateFormat: opts?.commitDateFormat,
       cwd: fixedCWD,
-      noFetchAll,
-      noFetchTags,
+      noFetchAll: opts?.noFetchAll,
+      noFetchTags: opts?.noFetchTags,
       packageInfos: filteredPackages,
     }),
   );
@@ -319,7 +241,7 @@ export async function getRecommendedBumpsByPackage(
     releaseAs = ReleaseAsPresets.AUTO,
     noFetchAll = false,
     noFetchTags = false,
-    cwd = appRootPath.toString(),
+    cwd = DEFAULT_CWD,
   } = opts ?? {};
 
   let preid = opts?.preid || '';
@@ -340,11 +262,7 @@ export async function getRecommendedBumpsByPackage(
     );
   }
 
-  const filteredPackages = await filterPackagesByNames(
-    versionedPackages,
-    names,
-    fixedCWD,
-  );
+  const filteredPackages = filterPackagesByNames(versionedPackages, names);
 
   if (filteredPackages.length === 0)
     return {
@@ -428,18 +346,14 @@ export async function getSynchronizedBumpsByPackage(
     updatePeer = false,
     updateOptional = false,
     preid = '',
-    cwd = appRootPath.toString(),
+    cwd = DEFAULT_CWD,
     names,
     releaseAs = ReleaseAsPresets.AUTO,
   } = opts ?? {};
   const release = parseReleaseAs(releaseAs);
   const fixedCWD = resolvePath(cwd);
 
-  const filteredPackages = await filterPackagesByNames(
-    allPackages,
-    names,
-    fixedCWD,
-  );
+  const filteredPackages = filterPackagesByNames(allPackages, names);
   const filteredPackagesByName = new Map(
     filteredPackages.map(p => [p.name, p]),
   );
@@ -486,6 +400,7 @@ export async function getSynchronizedBumpsByPackage(
     );
   }
 
+  const { catalogs } = await loadWorkspace(fixedCWD);
   const synchronized = await synchronizeBumps(
     bumps,
     new Map(bumps.map(b => [b.packageInfo.name, b])),
@@ -496,10 +411,12 @@ export async function getSynchronizedBumpsByPackage(
     saveExact,
     updatePeer,
     updateOptional,
+    catalogs,
     fixedCWD,
   );
+  await saveCatalogs(catalogs);
 
-  return { ...synchronized };
+  return synchronized;
 }
 
 export type ApplyRecommendedBumpsByPackageOpts = {
@@ -585,7 +502,7 @@ export async function applyRecommendedBumpsByPackage(
   const {
     allowUncommitted = false,
     customConfig: customConfigOverride,
-    cwd = appRootPath.toString(),
+    cwd = DEFAULT_CWD,
     dryRun = false,
     force = false,
     names,
@@ -819,7 +736,7 @@ export async function applyRecommendedBumpsByPackage(
   return { ...synchronized, bumps, bumpsByPackageName, conventional: commits };
 }
 
-export async function localDepGraph(cwd = appRootPath.toString()) {
+export async function localDepGraph(cwd = DEFAULT_CWD) {
   const fixedCWD = resolvePath(cwd);
   const allPackages = await getPackages(fixedCWD);
   return buildLocalDependencyGraph(allPackages);

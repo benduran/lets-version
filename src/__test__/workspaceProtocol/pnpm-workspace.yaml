@@ -1,0 +1,8 @@
+packages:
+  - ./packages/*
+# versions that every workspace package shares
+catalog:
+  dep: ^1.0.0
+catalogs:
+  next:
+    dep: ~1.0.0

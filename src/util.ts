@@ -1,3 +1,5 @@
+import { readFile } from 'node:fs/promises';
+
 type DefinedProperties<T> = {
   [K in keyof T as undefined extends T[K] ? never : K]: T[K];
 } & {
@@ -45,4 +47,15 @@ export function indentStr(content: string, indentChar = ' ', depth = 0) {
   }
 
   return out;
+}
+
+export async function readTextIfPresent(
+  filePath: string,
+): Promise<string | null> {
+  try {
+    return await readFile(filePath, 'utf8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
+    throw error;
+  }
 }

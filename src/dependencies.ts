@@ -2,20 +2,15 @@ import appRootPath from 'app-root-path';
 import semver from 'semver';
 import semverUtils from 'semver-utils';
 import type { LiteralUnion } from 'type-fest';
+import type { Catalogs } from './catalogs.js';
 import { gitCurrentSHA } from './git.js';
 import { buildLocalDependencyGraph } from './localDependencyGraph.js';
 import { resolvePath } from './paths.js';
+import { planDependencyRange } from './ranges.js';
 import { bumpTypeForPreset, parseReleaseAs } from './release.js';
 import type { PackageInfo } from './types.js';
 import { BumpRecommendation, BumpType, ReleaseAsPresets } from './types.js';
 import { isPackageJSONDependencyKeySupported } from './util.js';
-
-const PROTOCOL_RANGE_OPERATORS = new Map([
-  ['', ''],
-  ['*', ''],
-  ['^', '^'],
-  ['~', '~'],
-]);
 
 export async function getBumpRecommendationForPackageInfo(
   packageInfo: PackageInfo,
@@ -91,6 +86,7 @@ export async function synchronizeBumps(
   saveExact: boolean,
   updatePeer: boolean,
   updateOptional: boolean,
+  catalogs: Catalogs,
   cwd = appRootPath.toString(),
 ) {
   const fixedCWD = resolvePath(cwd);
@@ -141,50 +137,23 @@ export async function synchronizeBumps(
         for (const dependentDepName of Object.keys(dependencySection)) {
           if (dependentDepName !== bump.packageInfo.name) continue;
 
-          const existingdependentDepSemver = String(
-            dependencySection[dependentDepName],
-          );
-
-          const semverRegexWithPrefixes = /^((catalog|workspace):)?(.*)$/;
-          const [, prefix, , actualDeclaredSemver = ''] =
-            semverRegexWithPrefixes.exec(existingdependentDepSemver) ?? [];
-
-          const [semverDetails] = semverUtils.parseRange(actualDeclaredSemver);
-
-          const protocolOperator = prefix
-            ? PROTOCOL_RANGE_OPERATORS.get(actualDeclaredSemver.trim())
-            : undefined;
-
-          if (!prefix && !semverDetails) {
-            throw new Error(
-              `unable to synchronize deps because ${dependent.name} has a bad semver specified for ${dependentDepName} of ${existingdependentDepSemver}`,
-            );
-          }
-          const semverDetailsToUse = semverDetails ?? {};
-          const { operator = protocolOperator ?? '' } = semverDetailsToUse;
-
-          let operatorTouse = operator;
-
           const useExactVersion =
             releaseAs === ReleaseAsPresets.ALPHA ||
             releaseAs === ReleaseAsPresets.BETA ||
             preid ||
             saveExact;
 
-          if (useExactVersion) {
-            operatorTouse = '';
-          } else if (
-            operatorTouse &&
-            !operatorTouse.startsWith('>=') &&
-            !operatorTouse.startsWith('^') &&
-            !operatorTouse.startsWith('~')
-          ) {
-            operatorTouse = '^';
-          }
-
-          if (semverDetails || typeof protocolOperator === 'string') {
-            dependencySection[dependentDepName] = `${operatorTouse}${bump.to}`;
-          }
+          const update = planDependencyRange({
+            catalogs,
+            exact: Boolean(useExactVersion),
+            name: dependentDepName,
+            reference: String(dependencySection[dependentDepName]),
+            version: bump.to,
+          });
+          if (update?.kind === 'manifest')
+            dependencySection[dependentDepName] = update.value;
+          else if (update?.kind === 'catalog')
+            update.entry.access.set(update.entry.path, update.value);
 
           const existingChildBumpRec = bumpsByPackageName.get(dependent.name);
           const childBumpRec = await getBumpRecommendationForPackageInfo(
@@ -212,6 +181,7 @@ export async function synchronizeBumps(
             saveExact,
             updatePeer,
             updateOptional,
+            catalogs,
             fixedCWD,
           );
 

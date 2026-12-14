@@ -2,6 +2,6 @@
   "name": "pinned",
   "version": "1.0.0",
   "dependencies": {
-    "dep": "workspace:1.0.0"
+    "dep": "1.0.0"
   }
 }

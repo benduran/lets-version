@@ -1,6 +1,8 @@
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 
-import fs from 'fs-extra';
+import { copy, readFileSync as readJson } from 'fs-extra';
 import semver from 'semver';
 import { describe, expect, it } from 'vitest';
 
@@ -14,12 +16,12 @@ import type {
   PublishTagInfo,
 } from '../types.js';
 import { BumpType, ReleaseAsPresets } from '../types.js';
-import { isPackageJSONDependencyKeySupported } from '../util.js';
+import { isPackageJSONDependencyKeySupported, omitUndefined } from '../util.js';
 
 describe('dependencies.js tests', () => {
   const pjson = {
     ...JSON.parse(
-      fs.readFileSync(path.join(__dirname, '../../package.json'), 'utf-8'),
+      readJson(path.join(__dirname, '../../package.json'), 'utf-8'),
     ),
     optionalDependencies: {
       react: '^18',
@@ -423,64 +425,75 @@ describe('dependencies.js tests', () => {
       expect(d).toBe(dBump?.to);
     }
   });
-  it('Should resolve workspace: and catalog: protocol ranges to the bumped version', async () => {
-    const cwd = path.join(__dirname, 'workspaceProtocol');
-    const packages = await getPackages(cwd);
+  const protocolProject = async () => {
+    const cwd = await mkdtemp(path.join(os.tmpdir(), 'lets-version-protocol-'));
+    await copy(path.join(import.meta.dirname, 'workspaceProtocol'), cwd);
+    return {
+      cleanup: () => rm(cwd, { force: true, recursive: true }),
+      cwd,
+    };
+  };
 
-    expect(packages).toBeDefined();
+  const rangesAfterBump = async (opts: { saveExact?: boolean }) => {
+    const project = await protocolProject();
+    try {
+      const packages = await getPackages(project.cwd);
+      const bumpTypeByPackageName = new Map([['dep', BumpType.PATCH]]);
+      const { packages: updatedPackages } = await getSynchronizedBumpsByPackage(
+        omitUndefined({ cwd: project.cwd, saveExact: opts.saveExact }),
+        bumpTypeByPackageName,
+        packages,
+        new Map<string, PublishTagInfo>(),
+      );
+      const ranges = Object.fromEntries(
+        updatedPackages.map(p => [p.name, p.pkg.dependencies?.dep]),
+      );
+      const workspaceFile = await readFile(
+        path.join(project.cwd, 'pnpm-workspace.yaml'),
+        'utf8',
+      );
+      return { ranges, workspaceFile };
+    } finally {
+      await project.cleanup();
+    }
+  };
 
-    const bumpTypeByPackageName: Map<string, BumpType> = new Map();
-    bumpTypeByPackageName.set('dep', BumpType.PATCH);
+  it('Should preserve workspace: and catalog: references and update each shared catalog entry once', async () => {
+    const { ranges, workspaceFile } = await rangesAfterBump({});
 
-    const { packages: updatedPackages } = await getSynchronizedBumpsByPackage(
-      { cwd },
-      bumpTypeByPackageName,
-      packages,
-      new Map<string, PublishTagInfo>(),
-    );
-
-    const depRangeByPackageName = new Map(
-      updatedPackages.map(p => [p.name, p.pkg.dependencies?.dep]),
-    );
-
-    expect(depRangeByPackageName.get('star')).toBe('1.0.1');
-    expect(depRangeByPackageName.get('caret')).toBe('^1.0.1');
-    expect(depRangeByPackageName.get('tilde')).toBe('~1.0.1');
-    expect(depRangeByPackageName.get('bare')).toBe('1.0.1');
-    expect(depRangeByPackageName.get('catalogRef')).toBe('1.0.1');
-
-    expect(depRangeByPackageName.get('bare')).toBe(
-      depRangeByPackageName.get('star'),
-    );
-
-    expect(depRangeByPackageName.get('pinned')).toBe('1.0.1');
-    expect(depRangeByPackageName.get('plain')).toBe('^1.0.1');
+    expect(ranges).toEqual({
+      bare: 'workspace:',
+      caret: 'workspace:^',
+      catalogRef: 'catalog:',
+      dep: undefined,
+      namedCatalog: 'catalog:next',
+      pinned: '1.0.1',
+      plain: '^1.0.1',
+      star: 'workspace:*',
+      tilde: 'workspace:~',
+    });
+    expect(workspaceFile).toBe(`packages:
+  - ./packages/*
+# versions that every workspace package shares
+catalog:
+  dep: ^1.0.1
+catalogs:
+  next:
+    dep: ~1.0.1
+`);
   });
 
-  it('Should let saveExact override a workspace: range operator', async () => {
-    const cwd = path.join(__dirname, 'workspaceProtocol');
-    const packages = await getPackages(cwd);
+  it('Should let saveExact pin plain ranges and catalog entries', async () => {
+    const { ranges, workspaceFile } = await rangesAfterBump({
+      saveExact: true,
+    });
 
-    const bumpTypeByPackageName: Map<string, BumpType> = new Map();
-    bumpTypeByPackageName.set('dep', BumpType.PATCH);
-
-    const { packages: updatedPackages } = await getSynchronizedBumpsByPackage(
-      { cwd, saveExact: true },
-      bumpTypeByPackageName,
-      packages,
-      new Map<string, PublishTagInfo>(),
-    );
-
-    const depRangeByPackageName = new Map(
-      updatedPackages.map(p => [p.name, p.pkg.dependencies?.dep]),
-    );
-
-    expect(depRangeByPackageName.get('caret')).toBe('1.0.1');
-    expect(depRangeByPackageName.get('tilde')).toBe('1.0.1');
-    expect(depRangeByPackageName.get('star')).toBe('1.0.1');
-    expect(depRangeByPackageName.get('bare')).toBe('1.0.1');
-    expect(depRangeByPackageName.get('bare')).toBe(
-      depRangeByPackageName.get('star'),
-    );
+    expect(ranges.pinned).toBe('1.0.1');
+    expect(ranges.plain).toBe('1.0.1');
+    expect(ranges.caret).toBe('workspace:^');
+    expect(workspaceFile.match(/dep: (\^|~)?1\.0\.1/g)).toEqual([
+      'dep: 1.0.1',
+      'dep: 1.0.1',
+    ]);
   });
 });
