@@ -1,3 +1,37 @@
+## 1.6.6-beta.0 (2026-12-14)
+
+### 🔀 Miscellaneous 🔀
+
+- Revert "chore: removed tsx" (80236d12a3a280dcb178da24063ff14b6d37e060)
+- chore: removed tsx (f406f7369c943ce7c5ef6d9d6ea43a4d39acc1fd)
+- chore: remove stray npm lockfile and run pre-commit checks with pnpm (4cf065be0a9a62e6942b38c704bd6b2b46a72dfe)
+- chore: upgrade dependencies and remove unused tooling (3129b56af1bac6e6314e6cf27e421c335a96fbbc)
+- chore: adopt shared strict typescript config (85cb8301bad79df563f320697557aee32452e83d)
+- chore: update deps and formatting and linting (2eea82236e5ea970d450c50b1f8812d5e47aac6b)
+- chore: migrate to pnpm and esm packaging (9d2c7d0900397dff422dc1464668e90f738f04c7)
+
+
+
+### 📖 Docs 📖
+
+- docs: add cross-platform CI, packed package checks and 2.0.0 migration guidance (8f1c0d36fd98dd69575a8bf3f26bb7d66d7101cc)
+
+
+
+### 🚨 Breaking Changes 🚨
+
+- feat!: plan graph bumps from original versions and apply file changes transactionally (e8c46f6c612fcfb9dc7eb9f758f3d08ce19478dd)
+- feat!: discover workspaces from the file system and preserve catalog references (07e100295d4a581e31e72c0d966be27c2c767eac)
+- feat!: parse conventional commits with conventional-commits-parser 7 (6fb7361a4c6848ea7fd4f2227c781415836d84bf)
+
+
+
+### 🛠️ Fixes 🛠️
+
+- fix: correct CLI flag handling, process execution, git caches and write safety (e8e3cc490c1ecc98b265b1be0ca972d79c3179bb)
+
+---
+
 ## 1.6.5 (2026-08-20)
 
 ### 🛠️ Fixes 🛠️

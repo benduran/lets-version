@@ -88,5 +88,5 @@
   },
   "type": "module",
   "types": "./dist/lets-version.d.ts",
-  "version": "1.6.5"
+  "version": "1.6.6-beta.0"
 }
