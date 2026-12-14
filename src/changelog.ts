@@ -22,95 +22,91 @@ export function getFormattedChangelogDate(): string {
 export type GenerateChangelogOpts = {
   bumps: BumpRecommendation[];
   commits: GitCommitWithConventionalAndPackageInfo[];
-  lineFormatter?: ChangeLogLineFormatter;
+  lineFormatter?: ChangeLogLineFormatter | undefined;
 };
 
-// biome-ignore lint/suspicious/useAwait: Preserve the promise-returning public API.
-export async function getChangelogUpdateForPackageInfo(
+const entryTypeByCommitType: Partial<
+  Record<ConventionalCommitType, ChangelogEntryType>
+> = {
+  [ConventionalCommitType.DOCS]: ChangelogEntryType.DOCS,
+  [ConventionalCommitType.FIX]: ChangelogEntryType.FIXES,
+};
+
+function entryTypeForCommit(commit: GitCommitWithConventionalAndPackageInfo) {
+  switch (conventionalCommitToBumpType(commit)) {
+    case BumpType.FIRST:
+    case BumpType.MAJOR:
+      return ChangelogEntryType.BREAKING;
+    case BumpType.MINOR:
+      return ChangelogEntryType.FEATURES;
+    default:
+      return (
+        entryTypeByCommitType[
+          commit.conventional.type ?? ConventionalCommitType.CHORE
+        ] ?? ChangelogEntryType.MISC
+      );
+  }
+}
+
+export function getChangelogUpdateForPackageInfo(
   opts: GenerateChangelogOpts,
-): Promise<ChangelogUpdate[]> {
-  const bumpsByPackageName = new Map(
+): ChangelogUpdate[] {
+  const bumpByPackageName = new Map(
     opts.bumps.map(b => [b.packageInfo.name, b]),
   );
 
-  const conventionalByPackageName = new Map<
+  const commitsByPackageName = new Map<
     string,
     GitCommitWithConventionalAndPackageInfo[]
   >();
-  for (const c of opts.commits) {
-    const existing = conventionalByPackageName.get(c.packageInfo.name) ?? [];
-    conventionalByPackageName.set(c.packageInfo.name, [...existing, c]);
+  for (const commit of opts.commits) {
+    commitsByPackageName.set(commit.packageInfo.name, [
+      ...(commitsByPackageName.get(commit.packageInfo.name) ?? []),
+      commit,
+    ]);
   }
 
-  const out: ChangelogUpdate[] = [];
-  const processedConventionalForPackageName = new Set<string>();
+  const fromCommits = [...commitsByPackageName.entries()].map(
+    ([packageName, commits]) => {
+      const bumpRecommendation = bumpByPackageName.get(packageName);
+      if (!bumpRecommendation)
+        throw new Error(
+          `Unable to getChangelogUpdateForPackageInfo because ${packageName} was not found in the bumpsByPackageName map`,
+        );
 
-  for (const [packageName, commits] of conventionalByPackageName.entries()) {
-    const bumpRecommendation = bumpsByPackageName.get(packageName);
-    if (!bumpRecommendation) {
-      throw new Error(
-        `Unable to getChangelogUpdateForPackageInfo because ${packageName} was not found in the bumpsByPackageName map`,
-      );
-    }
-
-    const toPush = new ChangelogUpdate(
-      getFormattedChangelogDate(),
-      bumpRecommendation,
-      {},
-    );
-    for (const c of commits) {
-      if (!c.conventional.header) continue;
-      const commitBumpType = conventionalCommitToBumpType(c);
-
-      let entryType: ChangelogEntryType;
-
-      if (
-        commitBumpType === BumpType.FIRST ||
-        commitBumpType === BumpType.MAJOR
-      )
-        entryType = ChangelogEntryType.BREAKING;
-      else if (commitBumpType === BumpType.MINOR)
-        entryType = ChangelogEntryType.FEATURES;
-      else if (c.conventional.type === ConventionalCommitType.FIX)
-        entryType = ChangelogEntryType.FIXES;
-      else if (c.conventional.type === ConventionalCommitType.DOCS)
-        entryType = ChangelogEntryType.DOCS;
-      else entryType = ChangelogEntryType.MISC;
-
-      const existingForEntry = toPush.entries[entryType];
-
-      processedConventionalForPackageName.add(packageName);
-      toPush.entries = {
-        ...toPush.entries,
-        [entryType]: new ChangelogUpdateEntry(
-          entryType,
-          [...(existingForEntry?.lines ?? []), c.conventional],
+      const entries: Record<string, ChangelogUpdateEntry> = {};
+      for (const commit of commits) {
+        if (!commit.conventional.header) continue;
+        const type = entryTypeForCommit(commit);
+        entries[type] = new ChangelogUpdateEntry(
+          type,
+          [...(entries[type]?.lines ?? []), commit.conventional],
           opts.lineFormatter,
-        ),
-      };
-    }
+        );
+      }
+      return new ChangelogUpdate(
+        getFormattedChangelogDate(),
+        bumpRecommendation,
+        entries,
+      );
+    },
+  );
 
-    out.push(toPush);
-  }
-
-  for (const bump of opts.bumps) {
-    if (processedConventionalForPackageName.has(bump.packageInfo.name))
-      continue;
-
-    out.push(
-      new ChangelogUpdate(getFormattedChangelogDate(), bump, {
-        [ChangelogEntryType.MISC]: new ChangelogUpdateEntry(
-          ChangelogEntryType.MISC,
+  const withCommits = new Set(commitsByPackageName.keys());
+  const fromBumps = opts.bumps
+    .filter(bump => !withCommits.has(bump.packageInfo.name))
+    .map(bump => {
+      const type = ChangelogEntryType.MISC;
+      return new ChangelogUpdate(getFormattedChangelogDate(), bump, {
+        [type]: new ChangelogUpdateEntry(
+          type,
           [
             new GitConventional({
               body: null,
               breaking:
                 bump.type === BumpType.MAJOR || bump.type === BumpType.EXACT,
               footer: null,
-              header:
-                bump.type === BumpType.EXACT
-                  ? `Version bumped exactly to ${bump.to}`
-                  : `Version bump forced for all`,
+              header: syntheticHeaderForBump(bump),
               mentions: [],
               merge: null,
               notes: [],
@@ -119,9 +115,16 @@ export async function getChangelogUpdateForPackageInfo(
           ],
           opts.lineFormatter,
         ),
-      }),
-    );
-  }
+      });
+    });
 
-  return out;
+  return [...fromCommits, ...fromBumps];
+}
+
+function syntheticHeaderForBump(bump: BumpRecommendation): string {
+  if (bump.type === BumpType.EXACT)
+    return `Version bumped exactly to ${bump.to}`;
+  if (bump.parentBumps.size > 0)
+    return 'Version bump due to parent version bump';
+  return 'Version bump forced for all';
 }

@@ -1,61 +1,88 @@
+import { mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import appRootPath from 'app-root-path';
-import fs from 'fs-extra';
+
 import semver from 'semver';
 
-import { fixCWD } from './cwd.js';
 import { exec } from './exec.js';
 import { parseToConventional } from './parser.js';
+import {
+  DEFAULT_CWD,
+  isPathInside,
+  resolvePath,
+  splitLines,
+  splitNul,
+} from './paths.js';
 import type { PackageInfo } from './types.js';
 import {
   GitCommit,
   GitCommitWithConventionalAndPackageInfo,
   PublishTagInfo,
 } from './types.js';
-import { chunkArray, omitUndefined } from './util.js';
+import { chunkArray } from './util.js';
 
-let didFetchAll = false;
-/**
- * Fetches all tracking information from origin.
- * Most importantly, this tries to detect whether we're currently
- * in a shallow clone.
- */
-export async function gitFetchAll(cwd = appRootPath.toString()) {
-  if (didFetchAll) return;
+const COMMIT_FIELD = '~~~***~~~';
+const COMMIT_END = '====----====++++====';
 
-  const fixedCWD = fixCWD(cwd);
+type TagRefs = [name: string, sha: string][];
 
-  let isShallow = false;
-  const stat = fs.statSync(path.join(fixedCWD, '.git', 'shallow'), {
-    throwIfNoEntry: false,
-  });
-  isShallow = stat?.isFile() ?? false;
+type GitCache = {
+  fetchedAll: boolean;
+  fetchedTags: boolean;
+  localTags: TagRefs | null;
+  remoteTags: TagRefs | null;
+};
 
-  if (isShallow) {
-    console.warn(
-      `Current git repository is a **SHALLOW CLONE**. Limited git history may be available, which may result in "lets-version" version bump failures due to missing or incomplete git history.`,
-    );
+const gitCaches = new Map<string, GitCache>();
+
+function getGitCache(cwd: string): GitCache {
+  const key = resolvePath(cwd);
+  let cache = gitCaches.get(key);
+  if (!cache) {
+    cache = {
+      fetchedAll: false,
+      fetchedTags: false,
+      localTags: null,
+      remoteTags: null,
+    };
+    gitCaches.set(key, cache);
   }
-
-  await exec('git fetch origin', { cwd: fixedCWD, stdio: 'ignore' });
-  didFetchAll = true;
+  return cache;
 }
 
-let didFetchAllTags = false;
-/**
- * Pulls in all tags from origin and forces local to be updated
- */
-export async function gitFetchAllTags(cwd = appRootPath.toString()) {
-  if (didFetchAllTags) return;
+function git(
+  cwd: string,
+  args: readonly string[],
+  stdio: 'ignore' | 'inherit' | 'pipe' = 'pipe',
+  input?: string,
+) {
+  return exec('git', args, { cwd: resolvePath(cwd), input, stdio });
+}
 
-  const fixedCWD = fixCWD(cwd);
+async function gitFetchAll(cwd = DEFAULT_CWD) {
+  const cache = getGitCache(cwd);
+  if (cache.fetchedAll) return;
 
-  await exec('git fetch origin --tags --force', {
-    cwd: fixedCWD,
-    stdio: 'ignore',
-  });
-  didFetchAllTags = true;
+  const isShallow = (
+    await stat(path.join(resolvePath(cwd), '.git', 'shallow'), {
+      throwIfNoEntry: false,
+    })
+  )?.isFile();
+  if (isShallow)
+    console.warn(
+      'Current git repository is a **SHALLOW CLONE**. Limited git history may be available, which may result in "lets-version" version bump failures due to missing or incomplete git history.',
+    );
+
+  await git(cwd, ['fetch', 'origin'], 'ignore');
+  cache.fetchedAll = true;
+}
+
+async function gitFetchAllTags(cwd = DEFAULT_CWD) {
+  const cache = getGitCache(cwd);
+  if (cache.fetchedTags) return;
+
+  await git(cwd, ['fetch', 'origin', '--tags', '--force'], 'ignore');
+  cache.fetchedTags = true;
 }
 
 export type GitCommitsSinceOpts = {
@@ -64,211 +91,125 @@ export type GitCommitsSinceOpts = {
   since?: string;
   relPath?: string;
 };
-/**
- * Returns commits since a particular git SHA or tag.
- * If the "since" parameter isn't provided, all commits
- * from the dawn of man are returned
- */
+
+function parseTagRefs(output: string): TagRefs {
+  return splitLines(output)
+    .map(line => line.split(/\s+/))
+    .filter(([, ref = '']) => ref !== '' && !ref.endsWith('^{}'))
+    .map(([sha = '', ref = '']) => [ref.replace(/^refs\/tags\//, ''), sha]);
+}
+
 export async function gitCommitsSince(
   opts?: GitCommitsSinceOpts,
 ): Promise<GitCommit[]> {
   const {
-    cwd = appRootPath.toString(),
     commitDateFormat = 'iso-strict',
+    cwd = DEFAULT_CWD,
     relPath = '',
     since = '',
   } = opts ?? {};
-  const fixedCWD = fixCWD(cwd);
+  const args = [
+    '--no-pager',
+    'log',
+    `--format=${COMMIT_FIELD}%H${COMMIT_FIELD}%an${COMMIT_FIELD}%ae${COMMIT_FIELD}%ad${COMMIT_FIELD}%B${COMMIT_END}`,
+  ];
+  if (commitDateFormat) args.push(`--date=${commitDateFormat}`);
+  if (since) args.push(`${since}..`);
+  if (relPath) args.push('--', relPath);
 
-  let cmd = 'git --no-pager log';
+  const stdout = await git(cwd, args);
 
-  const DELIMITER = '~~~***~~~';
-  const LINE_DELIMITER = '====----====++++====';
-
-  cmd += ` --format=${DELIMITER}%H${DELIMITER}%an${DELIMITER}%ae${DELIMITER}%ad${DELIMITER}%B${LINE_DELIMITER}`;
-  if (commitDateFormat) cmd += ` --date=${commitDateFormat}`;
-  if (since) cmd += ` ${since}..`;
-  if (relPath) cmd += ` -- ${relPath}`;
-
-  const stdout = await exec(cmd, { cwd: fixedCWD, stdio: 'pipe' });
-
-  return (
-    stdout
-      ?.split(LINE_DELIMITER)
-      .filter(Boolean)
-      .map(line => {
-        const trimmed = line.trim();
-
-        const [sha = '', author = '', email = '', date = '', message = ''] =
-          trimmed.split(DELIMITER).filter(Boolean);
-        return new GitCommit(author, date, email, message, sha);
-      })
-      .filter(commit => Boolean(commit.sha)) ?? []
-  );
+  return stdout
+    .split(COMMIT_END)
+    .filter(Boolean)
+    .map(entry => {
+      const [sha = '', author = '', email = '', date = '', message = ''] = entry
+        .trim()
+        .split(COMMIT_FIELD)
+        .filter(Boolean);
+      return new GitCommit(author, date, email, message, sha);
+    })
+    .filter(commit => commit.sha !== '');
 }
 
-let remoteTagsCache: [string, string][] | null = null;
-
-/**
- * Grabs the full list of all tags available on upstream.
- * `noFetchTags` opts out of the remote read entirely, so a caller that asked to
- * stay off the network is not failed by an unreachable origin.
- */
-export async function gitRemoteTags(
-  cwd = appRootPath.toString(),
+async function gitRemoteTags(
+  cwd = DEFAULT_CWD,
   noFetchTags = false,
-): Promise<[string, string][]> {
-  if (remoteTagsCache) return remoteTagsCache;
+): Promise<TagRefs> {
+  const cache = getGitCache(cwd);
+  if (cache.remoteTags) return cache.remoteTags;
   if (noFetchTags) return [];
 
-  const fixedCWD = fixCWD(cwd);
-
-  // since this function may be called multiple times in a workflow,
-  // we want to avoid accidentally getting different results
-  remoteTagsCache =
-    (
-      await exec('git ls-remote --tags origin', {
-        cwd: fixedCWD,
-        stdio: 'pipe',
-      })
-    )
-      ?.trim()
-      .split(os.EOL)
-      .filter(Boolean)
-      .map(t => {
-        const [sha = '', ref = ''] = t.split(/\s+/);
-
-        return [ref.replace('refs/tags/', ''), sha];
-      }) ?? null;
-
-  return remoteTagsCache ?? [];
+  cache.remoteTags = parseTagRefs(
+    await git(cwd, ['ls-remote', '--tags', 'origin']),
+  );
+  return cache.remoteTags;
 }
 
-let localTagsCache: [string, string][] | null = null;
-/**
- * Grabs the full list of all tags available locally
- */
-export async function gitLocalTags(
-  cwd = appRootPath.toString(),
-): Promise<[string, string][]> {
-  if (localTagsCache) return localTagsCache;
-
-  const fixedCWD = fixCWD(cwd);
+async function gitLocalTags(cwd = DEFAULT_CWD): Promise<TagRefs> {
+  const cache = getGitCache(cwd);
+  if (cache.localTags) return cache.localTags;
 
   try {
-    // since this function may be called multiple times in a workflow,
-    // we want to avoid accidentally getting different results
-    localTagsCache =
-      (await exec('git show-ref --tags', { cwd: fixedCWD, stdio: 'pipe' }))
-        .trim()
-        .split(os.EOL)
-        .filter(Boolean)
-        .map(t => {
-          const [sha = '', ref = ''] = t.split(/\s+/);
-
-          return [ref.replace('refs/tags/', ''), sha];
-        }) ?? null;
-
-    return localTagsCache ?? [];
+    cache.localTags = parseTagRefs(await git(cwd, ['show-ref', '--tags']));
   } catch {
-    return [];
+    cache.localTags = [];
   }
+  return cache.localTags;
 }
 
-/**
- * Given a package info object, returns a formatted string
- * that can be safely used as a git version tag
- */
 export function formatVersionTagForPackage(packageInfo: PackageInfo): string {
   return `${packageInfo.name}@${packageInfo.version}`;
 }
 
-/**
- * Given a javascript package info object, checks to see if there's
- * a git tag for its current version. If it's found, its SHA is returned.
- * If one for the current version is not found, all existing tags are scanned
- * to find the closest match, and that is returned. If one isn't found, null
- * is returned.
- */
 export async function gitLastKnownPublishTagInfoForPackage(
   packageInfo: PackageInfo,
-  cwd = appRootPath.toString(),
+  cwd = DEFAULT_CWD,
   noFetchTags = false,
 ): Promise<PublishTagInfo | null> {
-  const fixedCWD = fixCWD(cwd);
-
-  // tag may either be on upstream or local-only. We need to treat both cases as "exists"
-  const [allRemoteTag, allLocalTags] = await Promise.all([
-    gitRemoteTags(fixedCWD, noFetchTags),
-    gitLocalTags(fixedCWD),
+  const [remoteTags, localTags] = await Promise.all([
+    gitRemoteTags(cwd, noFetchTags),
+    gitLocalTags(cwd),
   ]);
 
-  // newest / largest tags first
-  const allTags = [...(allRemoteTag ?? []), ...(allLocalTags ?? [])].sort(
-    (a, b) => b[0].localeCompare(a[0]),
-  );
-
-  const allRemoteTagsMap = new Map(allTags);
+  const shasByTag = new Map([...remoteTags, ...localTags]);
+  const tagPrefix = `${packageInfo.name}@`;
 
   let tag = formatVersionTagForPackage(packageInfo);
-  let match = allRemoteTagsMap.get(tag);
-  if (!match) {
-    // no dice on a tag match for the latest posted version in the package.json file.
-    // we now need to scan through all tags and find the "closest" semver match
-
-    /** @type {string | null} */
-    let largestTag = null;
-    for (const tag of allRemoteTagsMap.keys()) {
-      if (tag.includes(packageInfo.name)) {
-        if (!largestTag) {
-          largestTag = tag;
-          continue;
-        }
-
-        const tagSemver = semver.coerce(tag);
-        const largestTagSemver = semver.coerce(largestTag);
-
-        if (!tagSemver || !largestTagSemver) continue;
-
-        if (tagSemver.compare(largestTagSemver) > 0) largestTag = tag;
-      }
-    }
-    if (largestTag) {
-      tag = formatVersionTagForPackage({
-        ...packageInfo,
-        version: semver.coerce(largestTag)?.version ?? '',
+  if (!shasByTag.has(tag)) {
+    const versioned = [...shasByTag.keys()]
+      .filter(candidate => candidate.startsWith(tagPrefix))
+      .flatMap(candidate => {
+        const version = semver.coerce(
+          candidate.slice(tagPrefix.length),
+        )?.version;
+        return version ? [{ tag: candidate, version }] : [];
       });
-      match = allRemoteTagsMap.get(tag);
-    }
+    const latest = versioned.sort((a, b) =>
+      semver.compare(b.version, a.version),
+    )[0];
+    if (!latest) return null;
+    tag = latest.tag;
   }
-  return match ? new PublishTagInfo(packageInfo.name, tag, match) : null;
+
+  const sha = shasByTag.get(tag);
+  return sha ? new PublishTagInfo(packageInfo.name, tag, sha) : null;
 }
 
-/**
- * Checks to see if there is a Git tag used for the last publish for a list of packages
- */
 export async function getLastKnownPublishTagInfoForAllPackages(
   packages: PackageInfo[],
   noFetchTags: boolean,
-  cwd = appRootPath.toString(),
+  cwd = DEFAULT_CWD,
 ): Promise<PublishTagInfo[]> {
-  const fixedCWD = fixCWD(cwd);
-
-  if (!noFetchTags) await gitFetchAllTags(fixedCWD);
-
-  await Promise.all([
-    gitRemoteTags(fixedCWD, noFetchTags),
-    gitLocalTags(fixedCWD),
-  ]);
+  if (!noFetchTags) await gitFetchAllTags(cwd);
 
   return Promise.all(
     packages.map(async p => {
       const result = await gitLastKnownPublishTagInfoForPackage(
         p,
-        fixedCWD,
+        cwd,
         noFetchTags,
       );
-
       return new PublishTagInfo(
         p.name,
         result?.tag ?? null,
@@ -278,55 +219,40 @@ export async function getLastKnownPublishTagInfoForAllPackages(
   );
 }
 
-/**
- * Given a specific git sha, finds all files that have been modified
- * since the sha and returns the absolute filepaths
- */
 export async function gitAllFilesChangedSinceSha(
   sha: string,
-  cwd = appRootPath.toString(),
+  cwd = DEFAULT_CWD,
 ): Promise<string[]> {
-  const fixedCWD = fixCWD(cwd);
-
-  const stdout = await exec(`git --no-pager diff --name-only ${sha}..`, {
-    cwd: fixedCWD,
-    stdio: 'pipe',
-  });
-  return (
-    stdout
-      ?.trim()
-      .split(os.EOL)
-      .filter(Boolean)
-      .map(fp => path.resolve(path.join(cwd, fp))) ?? []
-  );
+  const fixedCWD = resolvePath(cwd);
+  const stdout = await git(cwd, [
+    '--no-pager',
+    'diff',
+    '--name-only',
+    '-z',
+    `${sha}..`,
+  ]);
+  return splitNul(stdout).map(filePath => path.resolve(fixedCWD, filePath));
 }
 
-/**
- * Given an input of parsed git tag infos,
- * returns all the files that have changed since any of these git tags
- * have occured, with duplicates removed
- */
+function filterFilesToPackages(files: string[], packages: PackageInfo[]) {
+  const allowed = packages.map(pkg => resolvePath(pkg.packagePath));
+  return files.filter(file => allowed.some(dir => isPathInside(dir, file)));
+}
+
 export async function getAllFilesChangedSinceTagInfos(
   filteredPackages: PackageInfo[],
   tagInfos: PublishTagInfo[],
-  cwd = appRootPath.toString(),
+  cwd = DEFAULT_CWD,
 ) {
-  const fixedCWD = fixCWD(cwd);
-
-  const packageNameLookup = new Map(filteredPackages.map(p => [p.name, p]));
+  const packagesByName = new Map(filteredPackages.map(p => [p.name, p]));
 
   const results = (
     await Promise.all(
       tagInfos.map(async t => {
         if (!t.sha) return [];
-        const pkg = packageNameLookup.get(t.packageName);
-        const results = await gitAllFilesChangedSinceSha(t.sha, fixedCWD);
-
-        // This should never happen, but
-        // we'll guard just to silence the compiler
-        if (!pkg) return results;
-
-        return results.filter(fp => fp.startsWith(pkg.packagePath));
+        const changed = await gitAllFilesChangedSinceSha(t.sha, cwd);
+        const pkg = packagesByName.get(t.packageName);
+        return pkg ? filterFilesToPackages(changed, [pkg]) : changed;
       }),
     )
   ).flat();
@@ -334,34 +260,139 @@ export async function getAllFilesChangedSinceTagInfos(
   return Array.from(new Set(results));
 }
 
-/**
- * Given an input of the "main" branch name,
- * returns all the files that have changed since the current branch was created
- */
 export async function getAllFilesChangedSinceBranch(
   filteredPackages: PackageInfo[],
   branch: string,
-  cwd = appRootPath.toString(),
+  cwd = DEFAULT_CWD,
 ) {
-  const fixedCWD = fixCWD(cwd);
-  const allFiles = await gitAllFilesChangedSinceSha(branch, fixedCWD);
-
-  const results = filteredPackages.flatMap(pkg => {
-    return allFiles.filter(fp => fp.startsWith(pkg.packagePath));
-  });
-
-  return Array.from(new Set(results));
+  const allFiles = await gitAllFilesChangedSinceSha(branch, cwd);
+  return Array.from(new Set(filterFilesToPackages(allFiles, filteredPackages)));
 }
 
-interface GitConventionalForPackageOpts extends GitCommitsSinceOpts {
+export async function gitStatusPaths(cwd = DEFAULT_CWD): Promise<string[]> {
+  const fixedCWD = resolvePath(cwd);
+  const entries = splitNul(await git(cwd, ['status', '--porcelain', '-z']));
+  const paths: string[] = [];
+
+  for (let i = 0; i < entries.length; i++) {
+    const entry = entries[i] ?? '';
+    paths.push(path.resolve(fixedCWD, entry.slice(3)));
+    if (/[RC]/.test(entry.slice(0, 2))) i++;
+  }
+
+  return paths;
+}
+
+async function withoutGitIgnored(
+  cwd: string,
+  paths: string[],
+): Promise<string[]> {
+  if (paths.length === 0) return [];
+  try {
+    const input = `${paths.join('\0')}\0`;
+    const ignored = new Set(
+      splitNul(
+        await git(cwd, ['check-ignore', '-z', '--stdin'], 'pipe', input),
+      ),
+    );
+    return paths.filter(p => !ignored.has(p));
+  } catch {
+    return paths;
+  }
+}
+
+export async function gitCommit(
+  header: string,
+  body: string,
+  footer: string,
+  cwd: string,
+  paths: string[],
+) {
+  const fixedCWD = resolvePath(cwd);
+  const staggable = await withoutGitIgnored(fixedCWD, paths);
+  const message = [header, body, footer]
+    .filter(Boolean)
+    .join(`${os.EOL}${os.EOL}`);
+  const tempDir = await mkdtemp(path.join(os.tmpdir(), 'lets-version-'));
+
+  try {
+    const pathspecFile = path.join(tempDir, 'paths');
+    const messageFile = path.join(tempDir, 'message');
+    await Promise.all([
+      writeFile(pathspecFile, `${staggable.join('\n')}\n`, 'utf8'),
+      writeFile(messageFile, message, 'utf8'),
+    ]);
+    if (staggable.length > 0)
+      await git(
+        fixedCWD,
+        ['add', `--pathspec-from-file=${pathspecFile}`],
+        'ignore',
+      );
+    await git(fixedCWD, ['commit', '-F', messageFile, '--no-verify'], 'ignore');
+  } finally {
+    await rm(tempDir, { force: true, recursive: true });
+  }
+}
+
+async function gitCurrentBranchName(cwd = DEFAULT_CWD) {
+  return (await git(cwd, ['rev-parse', '--abbrev-ref', 'HEAD'])).trim();
+}
+
+async function gitEnsureBranchExistsOnOrigin(cwd: string) {
+  const currentBranchName = await gitCurrentBranchName(cwd);
+  if (!currentBranchName)
+    throw new Error(
+      "gitEnsureBranchExistsOnOrigin() failed because your repository's current branch name could not be properly computed. this is a bug 🐛",
+    );
+
+  const branchExistsOnUpstream = Boolean(
+    (
+      await git(cwd, ['ls-remote', '--heads', 'origin', currentBranchName])
+    ).trim(),
+  );
+
+  if (!branchExistsOnUpstream)
+    await git(
+      cwd,
+      ['push', '--set-upstream', 'origin', currentBranchName],
+      'inherit',
+    );
+}
+
+export async function gitPush(cwd = DEFAULT_CWD) {
+  await gitEnsureBranchExistsOnOrigin(cwd);
+  await git(cwd, ['push', '--no-verify'], 'inherit');
+}
+
+async function gitPushTag(tag: string, cwd: string) {
+  await gitEnsureBranchExistsOnOrigin(cwd);
+  await git(cwd, ['push', 'origin', tag, '--no-verify'], 'inherit');
+}
+
+export async function gitPushTags(tags: string[], cwd = DEFAULT_CWD) {
+  for (const chunk of chunkArray(tags))
+    await Promise.all(chunk.map(tag => gitPushTag(tag, cwd)));
+}
+
+export async function gitTag(tag: string, cwd = DEFAULT_CWD) {
+  await git(cwd, ['tag', tag], 'ignore');
+  gitCaches.delete(resolvePath(cwd));
+}
+
+export async function gitWorkdirUnclean(cwd = DEFAULT_CWD) {
+  return (await git(cwd, ['status', '--porcelain'])).length > 0;
+}
+
+export async function gitCurrentSHA(cwd = DEFAULT_CWD) {
+  return (await git(cwd, ['rev-parse', '--short', 'HEAD'])).trim();
+}
+
+export interface GitConventionalForPackageOpts extends GitCommitsSinceOpts {
   noFetchAll?: boolean;
   noFetchTags?: boolean;
   packageInfo: PackageInfo;
 }
-/**
- * Gets full git commit, with conventional commits parsed data,
- * for a single, parsed package info
- */
+
 export async function gitConventionalForPackage(
   opts: GitConventionalForPackageOpts,
 ): Promise<GitCommitWithConventionalAndPackageInfo[]> {
@@ -369,34 +400,26 @@ export async function gitConventionalForPackage(
     packageInfo,
     noFetchAll = false,
     noFetchTags = false,
-    cwd = appRootPath.toString(),
+    cwd = DEFAULT_CWD,
     ...rest
   } = opts;
-  const fixedCWD = fixCWD(cwd);
 
-  if (!noFetchAll) await gitFetchAll(fixedCWD);
-  const taginfo = await gitLastKnownPublishTagInfoForPackage(
+  if (!noFetchAll) await gitFetchAll(cwd);
+
+  const tagInfo = await gitLastKnownPublishTagInfoForPackage(
     packageInfo,
-    fixedCWD,
+    cwd,
     noFetchTags,
   );
-  const relPackagePath = path.relative(cwd, packageInfo.packagePath);
 
-  // in a prior version of lets-version, we used to error out if there wasn't a previous publish at all,
-  // which wasn't great, as it meant that you needed at least one publish to use this library in your repo.
-  // now, we take the first commit in the repo (it's the default behavior) and let the process continue
+  const commits = await gitCommitsSince({
+    ...rest,
+    cwd,
+    relPath: path.relative(resolvePath(cwd), packageInfo.packagePath),
+    since: tagInfo?.sha ?? '',
+  });
 
-  const results = await gitCommitsSince(
-    omitUndefined({
-      ...rest,
-      cwd: fixedCWD,
-      relPath: relPackagePath,
-      since: taginfo?.sha ?? undefined,
-    }),
-  );
-  const conventional = parseToConventional(results);
-
-  return conventional.map(
+  return parseToConventional(commits).map(
     c =>
       new GitCommitWithConventionalAndPackageInfo(
         c.author,
@@ -410,197 +433,17 @@ export async function gitConventionalForPackage(
   );
 }
 
-/**
- * Gets full git commit, with conventional commits parsed data,
- * for all provided packages
- */
 export async function gitConventionalForAllPackages(
   opts: Omit<GitConventionalForPackageOpts, 'packageInfo'> & {
     packageInfos: PackageInfo[];
   },
 ): Promise<GitCommitWithConventionalAndPackageInfo[]> {
-  const {
-    packageInfos,
-    noFetchAll = false,
-    noFetchTags = false,
-    cwd = appRootPath.toString(),
-    ...rest
-  } = opts;
-  const fixedCWD = fixCWD(cwd);
-
+  const { packageInfos, ...rest } = opts;
   return (
     await Promise.all(
-      packageInfos.map(async p =>
-        gitConventionalForPackage({
-          ...rest,
-          cwd: fixedCWD,
-          noFetchAll,
-          noFetchTags,
-          packageInfo: p,
-        }),
+      packageInfos.map(packageInfo =>
+        gitConventionalForPackage({ ...rest, packageInfo }),
       ),
     )
   ).flat();
-}
-
-/**
- * Creates a git commit, based on whatever changes are active
- */
-export async function gitCommit(
-  header: string,
-  body?: string,
-  footer?: string,
-  cwd = appRootPath.toString(),
-) {
-  const fixedCWD = fixCWD(cwd);
-
-  // add files silently
-  await exec('git add .', { cwd, stdio: 'ignore' });
-
-  let message = header;
-  if (body) message += `${os.EOL}${os.EOL}${body}`;
-  if (footer) message += `${os.EOL}${os.EOL}${footer}`;
-
-  // write temp file to use as the git commit message
-  const tempFilePath = path.join(os.tmpdir(), '__lets-version-commit-msg__');
-  await fs.ensureFile(tempFilePath);
-  await fs.writeFile(tempFilePath, message, 'utf-8');
-
-  // commit silently
-  await exec(`git commit -F ${tempFilePath} --no-verify`, {
-    cwd: fixedCWD,
-    stdio: 'ignore',
-  });
-
-  // remove the commit msg file
-  await fs.remove(tempFilePath);
-}
-
-async function gitCurrentBranchName(cwd = appRootPath.toString()) {
-  const fixedCWD = fixCWD(cwd);
-
-  const result = await exec('git rev-parse --abbrev-ref HEAD', {
-    cwd: fixedCWD,
-    stdio: 'pipe',
-  });
-
-  return result.trim();
-}
-
-/**
- * as the name of this function insists, this
- * function will auto push the current branch, using the current
- * branch name, to origin if it doesn't already exist there.
- */
-async function gitEnsureBranchExistsOnOrigin(cwd = appRootPath.toString()) {
-  const fixedCWD = fixCWD(cwd);
-
-  const currentBranchName = await gitCurrentBranchName(cwd);
-  if (!currentBranchName) {
-    throw new Error(
-      "gitEnsureBranchExistsOnOrigin() failed because your repository's current branch name could not be properly computed. this is a bug 🐛",
-    );
-  }
-
-  // this command will return with *something*, not an empty response, if the branch exists on upstream
-  const branchExistsOnUpstream = Boolean(
-    (
-      await exec(`git ls-remote --heads origin ${currentBranchName}`, {
-        cwd: fixedCWD,
-        stdio: 'pipe',
-      })
-    ).trim(),
-  );
-
-  if (!branchExistsOnUpstream) {
-    await exec(`git push --set-upstream origin ${currentBranchName}`, {
-      cwd: fixedCWD,
-      stdio: 'inherit',
-    });
-  }
-
-  return currentBranchName;
-}
-
-/**
- * Pushes current local changes to upstream / origin
- */
-export async function gitPush(cwd = appRootPath.toString()) {
-  const fixedCWD = fixCWD(cwd);
-
-  await gitEnsureBranchExistsOnOrigin(cwd);
-  await exec('git push --no-verify', { cwd: fixedCWD, stdio: 'inherit' });
-}
-
-/**
- * Git pushes a single tag to upstream / origin
- */
-export async function gitPushTag(tag: string, cwd = appRootPath.toString()) {
-  const fixedCWD = fixCWD(cwd);
-
-  await gitEnsureBranchExistsOnOrigin(cwd);
-  await exec(`git push origin ${tag} --no-verify`, {
-    cwd: fixedCWD,
-    stdio: 'inherit',
-  });
-}
-
-/**
- * Git pushes multiple tags at the same time
- */
-export async function gitPushTags(
-  tags: string[],
-  cwd = appRootPath.toString(),
-) {
-  const fixedCWD = fixCWD(cwd);
-
-  // only push 5 at a time
-  const chunkedTags = chunkArray(tags);
-
-  for (const chunk of chunkedTags) {
-    await Promise.all(chunk.map(async tag => gitPushTag(tag, fixedCWD)));
-  }
-}
-
-/**
- * Creates a git tag
- */
-export async function gitTag(tag: string, cwd = appRootPath.toString()) {
-  const fixedCWD = fixCWD(cwd);
-
-  await exec(`git tag ${tag}`, { cwd: fixedCWD, stdio: 'ignore' });
-}
-
-/**
- * Checks the current repo to see if there are any outstanding changes
- *
- * @param {string} [cwd=appRootPath.toString()]
- *
- * @returns {Promise<boolean>}
- */
-export async function gitWorkdirUnclean(cwd = appRootPath.toString()) {
-  const fixedCWD = fixCWD(cwd);
-
-  const statusResult =
-    (await exec('git status -s', { cwd: fixedCWD, stdio: 'pipe' })).trim() ??
-    '';
-
-  // split by newlines, just in case
-  return statusResult.split(os.EOL).filter(Boolean).length > 0;
-}
-
-/**
- * Gets the current shortened commit SHA
- *
- * @param {string} [cwd=appRootPath.toString()]
- */
-export async function gitCurrentSHA(cwd = appRootPath.toString()) {
-  const fixedCWD = fixCWD(cwd);
-
-  const result =
-    (
-      await exec('git rev-parse --short HEAD', { cwd: fixedCWD, stdio: 'pipe' })
-    ).trim() ?? '';
-
-  return result;
 }

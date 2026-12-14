@@ -17,7 +17,6 @@ import { BumpType, ReleaseAsPresets } from '../types.js';
 import { isPackageJSONDependencyKeySupported } from '../util.js';
 
 describe('dependencies.js tests', () => {
-  /** @type {PackageJson}  */
   const pjson = {
     ...JSON.parse(
       fs.readFileSync(path.join(__dirname, '../../package.json'), 'utf-8'),
@@ -59,7 +58,6 @@ describe('dependencies.js tests', () => {
 
     const pinfo = packageInfo as PackageInfo;
 
-    // When there is no "from," the bump gets released "as-is," regardless of the bump type
     const bump1 = await getBumpRecommendationForPackageInfo(
       pinfo,
       null,
@@ -73,7 +71,6 @@ describe('dependencies.js tests', () => {
     expect(bump1.to).toBe(pinfo.version);
     expect(bump1.type).toBe(BumpType.PATCH);
 
-    // we are validating first release is an "as-is"
     const bump2 = await getBumpRecommendationForPackageInfo(
       pinfo,
       null,
@@ -88,7 +85,6 @@ describe('dependencies.js tests', () => {
     expect(bump2.to).toBe(pinfo.version);
     expect(bump2.type).toBe(BumpType.MAJOR);
 
-    // prerelease with preid and no prior release should still mark with the pred
     const bump3 = await getBumpRecommendationForPackageInfo(
       pinfo,
       null,
@@ -105,7 +101,6 @@ describe('dependencies.js tests', () => {
     );
     expect(bump3.type).toBe(BumpType.PRERELEASE);
 
-    // if a "releaseAs" is provided, we should wholesale ignore the BumpType and it should default to the type of "releaseAs"
     const bump4 = await getBumpRecommendationForPackageInfo(
       pinfo,
       null,
@@ -122,7 +117,6 @@ describe('dependencies.js tests', () => {
     );
     expect(bump4.type).toBe(BumpType.PRERELEASE);
 
-    // releaseAs can also be "MAJOR" or "MINOR," etc
     const bump5 = await getBumpRecommendationForPackageInfo(
       pinfo,
       null,
@@ -137,7 +131,6 @@ describe('dependencies.js tests', () => {
     expect(bump5.to).toBe(semver.inc(pinfo.version, 'minor'));
     expect(bump5.type).toBe(BumpType.MINOR);
 
-    // releaseAs may also be "exact," which disregards everything and bumps to the exact provided value
     const bump6 = await getBumpRecommendationForPackageInfo(
       pinfo,
       null,
@@ -152,7 +145,6 @@ describe('dependencies.js tests', () => {
     expect(bump6.to).toBe('100.1.2');
     expect(bump6.type).toBe(BumpType.EXACT);
 
-    // Package may have already been published, so the "from" should not be null
     const bump7 = await getBumpRecommendationForPackageInfo(
       pinfo,
       pjson.version ?? '',
@@ -167,7 +159,6 @@ describe('dependencies.js tests', () => {
     expect(bump7.to).toBe(semver.inc(pjson.version ?? '', 'major'));
     expect(bump7.type).toBe(BumpType.MAJOR);
 
-    // Package may have already been published, so the "from" should not be null
     const bump8 = await getBumpRecommendationForPackageInfo(
       pinfo,
       pjson.version ?? '',
@@ -184,7 +175,6 @@ describe('dependencies.js tests', () => {
     );
     expect(bump8.type).toBe(BumpType.PRERELEASE);
 
-    // Package may have already been published, so the "from" should not be null
     const pjsonWithDifferentVersion = { ...pinfo, version: '4.2.7' };
     const bump9 = await getBumpRecommendationForPackageInfo(
       pjsonWithDifferentVersion,
@@ -225,8 +215,6 @@ describe('dependencies.js tests', () => {
     );
     expect(bump10.type).toBe(BumpType.PRERELEASE);
 
-    // uniqify against a bump that has no prerelease has to introduce one with a
-    // "-", because joining the sha on with a "." makes a 4th version segment
     const bump11 = await getBumpRecommendationForPackageInfo(
       pjsonWithDifferentVersion,
       pjsonWithDifferentVersion.version,
@@ -241,7 +229,6 @@ describe('dependencies.js tests', () => {
     );
     expect(semver.valid(bump11.to)).toBeTruthy();
 
-    // and the prerelease case above must stay valid too
     expect(semver.valid(bump10.to)).toBeTruthy();
   });
 
@@ -456,21 +443,16 @@ describe('dependencies.js tests', () => {
       updatedPackages.map(p => [p.name, p.pkg.dependencies?.dep]),
     );
 
-    // a protocol prefix carries the range operator in place of a semver operator,
-    // so it has to be translated rather than skipped
     expect(depRangeByPackageName.get('star')).toBe('1.0.1');
     expect(depRangeByPackageName.get('caret')).toBe('^1.0.1');
     expect(depRangeByPackageName.get('tilde')).toBe('~1.0.1');
     expect(depRangeByPackageName.get('bare')).toBe('1.0.1');
     expect(depRangeByPackageName.get('catalogRef')).toBe('1.0.1');
 
-    // pnpm and bun both treat a bare `workspace:` as `workspace:*`, so the two
-    // must never diverge here
     expect(depRangeByPackageName.get('bare')).toBe(
       depRangeByPackageName.get('star'),
     );
 
-    // ranges that already parsed as semver must keep behaving exactly as before
     expect(depRangeByPackageName.get('pinned')).toBe('1.0.1');
     expect(depRangeByPackageName.get('plain')).toBe('^1.0.1');
   });

@@ -3,15 +3,11 @@ import appRootPath from 'app-root-path';
 import fs from 'fs-extra';
 import type { PackageJson } from 'type-fest';
 import yaml from 'yaml';
-
-import { fixCWD } from './cwd.js';
 import { getPackageManager } from './getPackageManager.js';
+import { resolvePath } from './paths.js';
 
-/**
- * Attempts to detect whether this repository is a multi-package monorepo.
- */
 export async function detectIfMonorepo(cwd = appRootPath.toString()) {
-  const fixedCWD = fixCWD(cwd);
+  const fixedCWD = resolvePath(cwd);
 
   const pm = await getPackageManager(fixedCWD);
   const rootPjsonPath = path.join(fixedCWD, 'package.json');
@@ -19,7 +15,6 @@ export async function detectIfMonorepo(cwd = appRootPath.toString()) {
     await fs.readFile(rootPjsonPath, 'utf8'),
   ) as PackageJson;
 
-  // short circuit if the package.json tells us it's a monorepo
   if (Array.isArray(pjson.workspaces) && pjson.workspaces.length > 0)
     return true;
   if (pm === 'pnpm') {
@@ -38,7 +33,6 @@ export async function detectIfMonorepo(cwd = appRootPath.toString()) {
 
       return Boolean(parsedYaml.packages?.length);
     } catch {
-      /* file doesn't exist or the input is malformed */
       return false;
     }
   }

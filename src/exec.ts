@@ -1,55 +1,51 @@
+import { Buffer } from 'node:buffer';
 import { spawn } from 'node:child_process';
 
-export type ExecAsyncOpts = {
+export type ExecOpts = {
   cwd: string;
+  input?: string | undefined;
   stdio: 'inherit' | 'ignore' | 'pipe';
-  verbose?: boolean;
 };
 
 export function exec(
   command: string,
-  {
-    verbose = process.env.LETS_VERSION_VERBOSE === 'true' || false,
-    ...opts
-  }: ExecAsyncOpts,
-) {
-  if (verbose) console.info('Executing', command, 'in', opts.cwd);
+  args: readonly string[],
+  opts: ExecOpts,
+): Promise<string> {
+  if (process.env.LETS_VERSION_VERBOSE === 'true')
+    console.info('Executing', [command, ...args].join(' '), 'in', opts.cwd);
 
-  const [cmd, ...args] = command.split(/\s+/);
+  return new Promise((resolve, reject) => {
+    const child = spawn(command, args, { cwd: opts.cwd, stdio: opts.stdio });
 
-  if (!cmd) throw new Error('unable to spawn because no command was given');
+    const stderr: Buffer[] = [];
+    const stdout: Buffer[] = [];
+    let spawnError: Error | undefined;
 
-  return new Promise<string>((resolve, reject) => {
-    const child = spawn(cmd, args, opts);
-
-    let errBuffer = Buffer.alloc(0);
-    let stdoutBuffer = Buffer.alloc(0);
-
-    let error: Error | null = null;
-    child.on('error', err => {
-      error = err;
+    child.on('error', error => {
+      spawnError = error;
     });
-    child.stderr?.on('data', data => {
-      errBuffer = Buffer.concat([errBuffer, data]);
-    });
+    child.stderr?.on('data', (chunk: Buffer) => stderr.push(chunk));
+    child.stdout?.on('data', (chunk: Buffer) => stdout.push(chunk));
+    child.stdin?.end(opts.input);
 
-    child.stdout?.on('data', data => {
-      stdoutBuffer = Buffer.concat([stdoutBuffer, data]);
-    });
+    child.once('close', (code, signal) => {
+      if (spawnError) return reject(spawnError);
 
-    child.once('exit', code => {
-      if (code) {
-        const errMsg = errBuffer.toString('utf-8');
-        if (opts.stdio === 'inherit') console.error(errMsg);
+      const details = Buffer.concat(stderr).toString('utf8').trim();
+      if (code !== 0)
+        return reject(
+          new Error(
+            details ||
+              `${command} ${args.join(' ')} ${
+                signal
+                  ? `was terminated by ${signal}`
+                  : `exited with code ${code}`
+              }`,
+          ),
+        );
 
-        if (error) {
-          return reject(error);
-        }
-        return reject(new Error(errMsg));
-      }
-
-      const output = stdoutBuffer.toString('utf-8');
-      return resolve(output);
+      return resolve(Buffer.concat(stdout).toString('utf8'));
     });
   });
 }

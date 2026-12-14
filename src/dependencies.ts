@@ -2,18 +2,14 @@ import appRootPath from 'app-root-path';
 import semver from 'semver';
 import semverUtils from 'semver-utils';
 import type { LiteralUnion } from 'type-fest';
-
-import { fixCWD } from './cwd.js';
 import { gitCurrentSHA } from './git.js';
 import { buildLocalDependencyGraph } from './localDependencyGraph.js';
+import { resolvePath } from './paths.js';
+import { bumpTypeForPreset, parseReleaseAs } from './release.js';
 import type { PackageInfo } from './types.js';
 import { BumpRecommendation, BumpType, ReleaseAsPresets } from './types.js';
 import { isPackageJSONDependencyKeySupported } from './util.js';
 
-/**
- * Range operator each `workspace:` / `catalog:` wildcard translates to when the
- * dependency is rewritten for publishing, matching what pnpm and bun emit.
- */
 const PROTOCOL_RANGE_OPERATORS = new Map([
   ['', ''],
   ['*', ''],
@@ -21,10 +17,6 @@ const PROTOCOL_RANGE_OPERATORS = new Map([
   ['~', '~'],
 ]);
 
-/**
- * Given a parsed packageInfo object and some parameters,
- * performs a semver.inc()
- */
 export async function getBumpRecommendationForPackageInfo(
   packageInfo: PackageInfo,
   from: string | null,
@@ -35,31 +27,21 @@ export async function getBumpRecommendationForPackageInfo(
   uniqify = false,
   cwd = appRootPath.toString(),
 ): Promise<BumpRecommendation> {
-  const fixedCWD = fixCWD(cwd);
-  const isExactRelease = Boolean(semver.coerce(releaseAs));
+  const fixedCWD = resolvePath(cwd);
+  const release = parseReleaseAs(releaseAs);
+  const isExactRelease = release.kind === 'exact';
 
   let isPrerelease = false;
   let bumpTypeToUse = bumpType;
+  const preset = release.kind === 'preset' ? release.preset : undefined;
+  const presetBumpType = preset ? bumpTypeForPreset(preset) : null;
+
   if (isExactRelease) bumpTypeToUse = BumpType.EXACT;
-  else {
-    switch (releaseAs) {
-      case ReleaseAsPresets.ALPHA:
-      case ReleaseAsPresets.BETA:
-        isPrerelease = true;
-        bumpTypeToUse = BumpType.PRERELEASE;
-        preid = preid || releaseAs;
-        break;
-      case ReleaseAsPresets.MAJOR:
-        bumpTypeToUse = BumpType.MAJOR;
-        break;
-      case ReleaseAsPresets.MINOR:
-        bumpTypeToUse = BumpType.MINOR;
-        break;
-      case ReleaseAsPresets.PATCH:
-        bumpTypeToUse = BumpType.PATCH;
-        break;
-      default:
-        break;
+  else if (presetBumpType !== null) {
+    bumpTypeToUse = presetBumpType;
+    if (presetBumpType === BumpType.PRERELEASE) {
+      isPrerelease = true;
+      preid = preid || preset;
     }
   }
 
@@ -70,9 +52,10 @@ export async function getBumpRecommendationForPackageInfo(
   else if (bumpTypeToUse === BumpType.PATCH) releaseType = 'patch';
   else if (bumpTypeToUse === BumpType.MINOR) releaseType = 'minor';
 
-  const newBump = isExactRelease
-    ? releaseAs
-    : semver.inc(packageInfo.version, releaseType, undefined, preid);
+  const newBump =
+    release.kind === 'exact'
+      ? release.version
+      : semver.inc(packageInfo.version, releaseType, undefined, preid);
 
   const fromToUse = isPrerelease || releaseAs ? packageInfo.version : from;
   let to = fromToUse && newBump ? newBump : packageInfo.version;
@@ -98,11 +81,6 @@ export type SynchronizeBumpsReturnType = {
   package: PackageInfo[];
 };
 
-/**
- * Applies bumps to top-level packages, then attempts to recursively
- * synchronize package versions and applies bumps if a package hasn't already
- * been bumped (but might receive one as a result from this operation)
- */
 export async function synchronizeBumps(
   bumps: BumpRecommendation[],
   bumpsByPackageName: Map<string, BumpRecommendation>,
@@ -115,7 +93,7 @@ export async function synchronizeBumps(
   updateOptional: boolean,
   cwd = appRootPath.toString(),
 ) {
-  const fixedCWD = fixCWD(cwd);
+  const fixedCWD = resolvePath(cwd);
   const clonedBumpsByPackageName = new Map(bumpsByPackageName.entries());
 
   const packagesByName = new Map(
@@ -133,8 +111,6 @@ export async function synchronizeBumps(
       ? !existingSemver.release.toLowerCase().includes(bump.bumpTypeName)
       : true;
 
-    // we want to fully respect the prerelease or "releaseAs" changeover,
-    // or fallback to using the version number that's largest
     const version =
       existingTagDoesNotMatch || semver.gt(bump.to, toWrite.version)
         ? bump.to
@@ -142,17 +118,11 @@ export async function synchronizeBumps(
     bump.packageInfo.version = version;
     bump.packageInfo.pkg.version = version;
 
-    // we have the dep graph. we need to find all the packages that have the "bump"
-    // package as a dependency and apply at least the same bump as the parent
-    // (or defer to whichever existing bump the child has, if it's larger)
-
     const dependents = depGraph.filter(node =>
       node.deps.some(dep => dep.name === bump.packageInfo.name),
     );
 
     for (const dependent of dependents) {
-      // we now need to update the version of the dep for each dependent,
-      // ensuring we keep the correct semver range marker (if it's present)
       for (const dependentPjsonKey of Object.keys(dependent.pkg)) {
         if (
           !isPackageJSONDependencyKeySupported(
@@ -175,17 +145,12 @@ export async function synchronizeBumps(
             dependencySection[dependentDepName],
           );
 
-          // we add some looseness for monorepos and package managers
-          // that allow for prefixes syntaxes
           const semverRegexWithPrefixes = /^((catalog|workspace):)?(.*)$/;
           const [, prefix, , actualDeclaredSemver = ''] =
             semverRegexWithPrefixes.exec(existingdependentDepSemver) ?? [];
 
           const [semverDetails] = semverUtils.parseRange(actualDeclaredSemver);
 
-          // a protocol range carries its operator after the prefix (`workspace:^`)
-          // rather than inside a parseable semver, so translate it instead of
-          // leaving the dependency pointing at an unpublishable range
           const protocolOperator = prefix
             ? PROTOCOL_RANGE_OPERATORS.get(actualDeclaredSemver.trim())
             : undefined;
@@ -217,8 +182,6 @@ export async function synchronizeBumps(
             operatorTouse = '^';
           }
 
-          // only rewrite when the declared range actually resolved to something,
-          // either as real semver or as a recognized protocol wildcard
           if (semverDetails || typeof protocolOperator === 'string') {
             dependencySection[dependentDepName] = `${operatorTouse}${bump.to}`;
           }

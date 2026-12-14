@@ -11,15 +11,9 @@ import { getRecommendedBumpsByPackage, listPackages } from '../lets-version.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
-/**
- * Reads and parses a package.json file to a JSON object
- */
 const readPJSON = async (fp: string): Promise<PackageJson> =>
   JSON.parse(await fs.readFile(path.join(fp, 'package.json'), 'utf-8'));
 
-/**
- * Reads all proposed package.json files from the dummy monorepos
- */
 const readAllPJSONs = async (): Promise<PackageJson[]> => {
   const allPjsons = (
     await Promise.all(
@@ -40,7 +34,6 @@ const readAllPJSONs = async (): Promise<PackageJson[]> => {
       )
         .filter(fp => !fp.includes('node_modules'))
         .map(async fp => {
-          /** @type {import('type-fest').PackageJson} */
           const parsed = JSON.parse(await fs.readFile(fp, 'utf-8'));
           return parsed;
         }),
@@ -137,8 +130,6 @@ describe('lets-version.js tests', () => {
   });
 
   it('Should not recommend a bump for a root package that has no version', async () => {
-    // precondition: the root is discovered (listPackages hides roots in a
-    // monorepo, so go through getPackages) and it has nothing to bump from
     const root = (await getPackages(versionlessRootProjectPath)).find(
       p => p.root,
     );
@@ -146,7 +137,6 @@ describe('lets-version.js tests', () => {
     expect(root).toBeDefined();
     expect(root?.version).toBe('');
 
-    // the root devDepends on lib-a, so bumping lib-a cascades onto it
     expect(root?.pkg.devDependencies?.['lib-a']).toBeDefined();
 
     const { bumpsByPackageName } = await getRecommendedBumpsByPackage({

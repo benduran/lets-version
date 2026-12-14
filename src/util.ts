@@ -1,6 +1,3 @@
-import path from 'node:path';
-import fs from 'fs-extra';
-
 type DefinedProperties<T> = {
   [K in keyof T as undefined extends T[K] ? never : K]: T[K];
 } & {
@@ -10,9 +7,6 @@ type DefinedProperties<T> = {
   >;
 };
 
-/**
- * Removes properties whose values are undefined while preserving required keys.
- */
 export function omitUndefined<T extends object>(
   value: T,
 ): DefinedProperties<T> {
@@ -21,20 +15,6 @@ export function omitUndefined<T extends object>(
   ) as DefinedProperties<T>;
 }
 
-/**
- * Pauses execution for a few moments before resolving
- */
-export function sleep(amount: number) {
-  return new Promise<void>(resolve => {
-    setTimeout(() => resolve(), amount);
-  });
-}
-
-/**
- * Given an input array,
- * reduces it to a 2D array
- * where each index is a certain chunk size
- */
 export function chunkArray<T>(arr: T[], size = 5): T[][] {
   const out: T[][] = [];
 
@@ -45,28 +25,6 @@ export function chunkArray<T>(arr: T[], size = 5): T[][] {
   return out;
 }
 
-/**
- * Attempts to read the supplied path to a file that exports a default function
- */
-export async function loadDefaultExportFunction(filePath: string | undefined) {
-  if (filePath) {
-    const resolvedFilePath = path.resolve(process.cwd(), filePath);
-    const isFile =
-      fs.statSync(resolvedFilePath, { throwIfNoEntry: false })?.isFile() ||
-      false;
-
-    if (isFile) {
-      const result = await import(resolvedFilePath);
-      return result.default;
-    }
-  }
-
-  return undefined;
-}
-
-/**
- * Checks whether or not a package.json key is allowed to be updated / managed by "lets-version"
- */
 export function isPackageJSONDependencyKeySupported(
   key: string,
   updatePeer: boolean,
@@ -79,9 +37,6 @@ export function isPackageJSONDependencyKeySupported(
   return false;
 }
 
-/**
- * Left-indents content to a certain depth
- */
 export function indentStr(content: string, indentChar = ' ', depth = 0) {
   let out = content;
 
