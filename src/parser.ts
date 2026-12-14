@@ -1,4 +1,6 @@
-import { sync as conventionalParser } from 'conventional-commits-parser';
+import type { CommitBase, CommitNote } from 'conventional-commits-parser';
+import { CommitParser } from 'conventional-commits-parser';
+
 import type { GitCommit } from './types.js';
 import {
   BumpType,
@@ -8,40 +10,37 @@ import {
   GitConventionalNote,
 } from './types.js';
 
-/**
- * Given a full commit message, attempts to determine if it is a breaking change
- */
-function extractCommit(msg: string) {
-  const looseConventionalFormat =
-    /^([a-z0-9-]+)(\([a-z0-9-]+\))?(!)?:\s?(.+)((\n|\r\n){2}(BREAKING CHANGE:)\s?.+)?$/im;
+const parser = new CommitParser({
+  breakingHeaderPattern: /^(\w*)(?:\((.*)\))?!: (.*)$/,
+  mergeCorrespondence: ['sourceType', 'source'],
+  mergePattern:
+    /^merge\s+(branch|tag|commit|pull\s+request|remote-tracking\s+branch)\s+'?([^']+)'?(?:\s+(?:of|into|from)\s+(\S+))?$/i,
+});
 
-  const things = looseConventionalFormat.exec(msg);
-  const [, , , bang = '', subject = '', , breakingFooter = ''] = things ?? [];
+type ParsedCommit = CommitBase &
+  Partial<Record<'scope' | 'subject' | 'type', string | null>>;
 
-  return {
-    bang,
-    breakingFooter,
-    subject,
-  };
-}
+const EMPTY_COMMIT: ParsedCommit = {
+  body: null,
+  footer: null,
+  header: null,
+  mentions: [],
+  merge: null,
+  notes: [] as CommitNote[],
+  references: [],
+  revert: null,
+  scope: null,
+  subject: null,
+  type: null,
+};
 
-/**
- * Given an array of already parsed commits, attempts
- * to use the official conventional commits parser
- * to map details into an enriched Commit object
- */
 export function parseToConventional(
   commits: GitCommit[],
 ): GitCommitWithConventional[] {
-  const mergePattern =
-    /^merge\s+(branch|tag|commit|pull\srequest|remote-tracking\s+branch)\s+'([^']+)'(?:\s+of\s+(.*))?$/i;
-
   return commits.map(c => {
-    const details = conventionalParser(c.message, {
-      mergeCorrespondence: ['sourceType', 'source'],
-      mergePattern,
-    });
-    const extracted = extractCommit(c.message);
+    const details: ParsedCommit = c.message.trim()
+      ? parser.parse(c.message)
+      : EMPTY_COMMIT;
 
     return new GitCommitWithConventional(
       c.author,
@@ -51,31 +50,23 @@ export function parseToConventional(
       c.sha,
       new GitConventional({
         author: c.author,
-        body: details.body,
-        // breaking change can exist in any of these, but we'll do a top-down precedence
-        breaking:
-          extracted.bang.length > 0 || extracted.breakingFooter.length > 0,
+        body: details.body || null,
+        breaking: details.notes.length > 0,
         email: c.email,
         footer: details.footer,
         header: details.header,
         mentions: details.mentions,
         merge: details.merge,
         notes: details.notes.map(n => new GitConventionalNote(n.title, n.text)),
-        // references: details.references,
-        // revert: details.revert,
         scope: details.scope ?? null,
         sha: c.sha,
-        subject: details.subject || extracted.subject,
-        type: details.type as ConventionalCommitType,
+        subject: details.subject || null,
+        type: (details.type ?? null) as ConventionalCommitType | null,
       }),
     );
   });
 }
 
-/**
- * Given a git commit that's been parsed into a conventional commit format
- * returns a bump type recommendation
- */
 export function conventionalCommitToBumpType(
   commit: GitCommitWithConventional,
 ): BumpType {
@@ -83,9 +74,7 @@ export function conventionalCommitToBumpType(
     conventional: { breaking, type },
   } = commit;
 
-  // breaking, regardless of type, is always considered a major bump change
   if (breaking) return BumpType.MAJOR;
-
   if (type === ConventionalCommitType.FEAT) return BumpType.MINOR;
   return BumpType.PATCH;
 }

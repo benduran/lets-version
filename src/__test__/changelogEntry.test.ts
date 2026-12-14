@@ -22,8 +22,6 @@ describe('changelog entry tests', () => {
         mentions: ['mention'],
         merge: 'merge',
         notes: [{ text: 'text', title: 'title' }],
-        references: ['references'],
-        revert: null,
         scope: 'scope',
         sha: 'sha',
         subject: 'subject',

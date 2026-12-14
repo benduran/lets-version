@@ -31,8 +31,6 @@ export type GitConventionalOpts = {
   mentions: string[] | null;
   merge: string | null;
   notes: GitConventionalNote[];
-  references?: object | null;
-  revert?: object | null;
   scope?: string | null;
   subject?: string | null;
   type?: ConventionalCommitType | null;
@@ -49,8 +47,6 @@ export class GitConventional {
   mentions: string[] | null;
   merge: string | null;
   notes: GitConventionalNote[];
-  references?: object | null;
-  revert?: object | null;
   scope?: string | null;
   subject?: string | null;
   type?: ConventionalCommitType | null;
@@ -63,8 +59,6 @@ export class GitConventional {
     mentions,
     merge,
     notes,
-    references,
-    revert,
     scope,
     sha,
     subject,
@@ -91,10 +85,6 @@ export class GitConventional {
     this.merge = merge;
 
     this.notes = notes;
-
-    this.references = references ?? null;
-
-    this.revert = revert ?? null;
 
     this.scope = scope ?? null;
 
