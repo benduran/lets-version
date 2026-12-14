@@ -1,0 +1,34 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+jobs:
+  verify:
+    name: Verify (${{ matrix.os }}, Node ${{ matrix.node }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-latest
+          - windows-latest
+        node:
+          - "24"
+          - "26"
+    env:
+      MISE_NODE_VERSION: ${{ matrix.node }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jdx/mise-action@v2
+      - run: mise x -- pnpm install --frozen-lockfile
+      - run: mise x -- pnpm run lint
+      - run: mise x -- pnpm run typecheck
+      - run: mise x -- pnpm run test
+      - run: mise x -- pnpm run build
+      - run: mise x -- pnpm audit
+      - run: mise x -- pnpm audit --prod
+      - run: mise x -- pnpm run test:packed

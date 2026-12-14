@@ -83,6 +83,7 @@
     "test:coverage": "vitest run --coverage",
     "test:watch": "vitest",
     "test:watch:ui": "vitest --ui",
+    "test:packed": "pnpm run build && node scripts/smoke-test-packed-package.mjs",
     "typecheck": "tsc --project ./tsconfig.json --noEmit"
   },
   "type": "module",
