@@ -1,7 +1,6 @@
 #!/usr/bin/env sh
 . "$(dirname -- "$0")/_/husky.sh"
 
-# Perform lint and typechecking
-bun run lint
-bun run typecheck
-bun run test
+mise x -- pnpm run lint
+mise x -- pnpm run typecheck
+mise x -- pnpm run test
